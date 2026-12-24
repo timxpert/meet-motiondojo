@@ -2,7 +2,9 @@
 # Drives the app on a virtual phone: open, allow devices, ask to share, say yes. A real 100ms room isn't
 # available here, so the pass is a made-up one and the right ending is a clear "failed", not a crash.
 set -x
-node android/test/page.mjs & sleep 2
+node android/test/page.mjs > /dev/null 2>&1 &
+trap "kill $!" EXIT
+sleep 2
 adb install -g app-test.apk || exit 1
 adb logcat -c
 adb shell am start -W -n com.motiondojo.meet/.MainActivity
@@ -23,5 +25,6 @@ tap 'Share now'; sleep 3; shot 2-question
 tap 'Start now|Start|Share screen|Next'; sleep 10; shot 3-after
 adb shell dumpsys activity services com.motiondojo.meet > services.txt
 adb logcat -d > logcat.txt
+set +x; for i in 1-open 2-question 3-after; do echo "PNG $i $(base64 -w0 $i.png)"; done; set -x
 cat page.log; grep -E "FATAL|AndroidRuntime|Meet  " logcat.txt | head -40
 grep -q 'bridge object' page.log && grep -q 'devices audio:live,video:live' page.log && grep -q '^asked' page.log && grep -q 'app says' page.log && ! grep -q 'FATAL EXCEPTION' logcat.txt && adb shell pidof com.motiondojo.meet

@@ -62,7 +62,7 @@ class ScreenShare(private val app: Application, private val tell: (type: String,
         Log.e("Meet", "screen share: ${e.code} ${e.message} ${e.description}")
         if (sdk !== s) return
         stop()
-        tell("failed", "screen share ${e.code}: ${e.message}")
+        tell("failed", "${e.code} ${e.message}")
     }
 
     fun stop() {

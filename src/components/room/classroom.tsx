@@ -144,7 +144,7 @@ export function Classroom({ slug, initial, guestsAllowed, startNow }: { slug: st
   const shareScreen = () => {
     if (inPhoneApp() && host) {
       if (me?.screen) return stopPhoneScreen();
-      return run(api<{ token: string; name: string }>(`classes/${id}/screen`, 'POST', {}).then(sharePhoneScreen));
+      return run(api<{ token: string; name: string }>(`classes/${id}/screen`, 'POST', {}).then((p) => sharePhoneScreen(p).catch((e: Error) => setNotice(`Couldn’t share your screen: ${e.message}`))));
     }
     if (!canShare()) return setNoShare(true);
     run(room!.setScreen(!me?.screen));
