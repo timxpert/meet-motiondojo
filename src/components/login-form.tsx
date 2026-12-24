@@ -3,11 +3,11 @@ import { useEffect, useState } from 'react';
 import { safeNext } from '@/lib/next-path';
 import { api } from '@/lib/request';
 import { Button } from './ui/button';
-import { Field, Input, Problem } from './ui/form';
+import { Problem, Row, Rows } from './ui/form';
 
 const NEXT = 'meet-next';
 
-export function LoginForm({ next, notice }: { next: string; notice: string }) {
+export function LoginForm({ next, notice, emailLink }: { next: string; notice: string; emailLink?: boolean }) {
   const [email, setEmail] = useState('');
   const [memberId, setMemberId] = useState('');
   const [way, setWay] = useState<'id' | 'link'>('id');
@@ -34,11 +34,13 @@ export function LoginForm({ next, notice }: { next: string; notice: string }) {
   if (sent) return <div role="status"><h2 className="mb-2">Check your email</h2><p className="text-muted">If {email} has an account, we’ve sent it a link.</p><Button variant="outline" className="mt-5" onClick={() => setSent(false)}>Use another email</Button></div>;
   return (
     <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void go(); }}>
-      <Field label="Email"><Input type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} /></Field>
-      {way === 'id' && <Field label="Student ID"><Input required value={memberId} onChange={(e) => setMemberId(e.target.value)} placeholder="MD-XXXX-XXXX" autoCapitalize="characters" autoComplete="off" spellCheck={false} /></Field>}
+      <Rows>
+        <Row label="Email" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+        {way === 'id' && <Row label="Student ID" required value={memberId} onChange={(e) => setMemberId(e.target.value)} placeholder="MD-XXXX-XXXX" autoCapitalize="characters" autoComplete="off" spellCheck={false} />}
+      </Rows>
       <Problem>{error}</Problem>
       <Button type="submit" size="lg" className="w-full" disabled={busy}>{busy ? 'One moment…' : way === 'id' ? 'Sign in' : 'Email me a link'}</Button>
-      <button type="button" className="w-full py-2 text-center text-sm font-semibold text-ink underline" onClick={() => { setWay(way === 'id' ? 'link' : 'id'); setError(''); }}>{way === 'id' ? 'Use an email link' : 'Use your student ID'}</button>
+      {emailLink && <button type="button" className="w-full py-2 text-center text-sm font-semibold text-ink underline" onClick={() => { setWay(way === 'id' ? 'link' : 'id'); setError(''); }}>{way === 'id' ? 'Use an email link' : 'Use your student ID'}</button>}
     </form>
   );
 }
@@ -63,7 +65,7 @@ export function JoinWays({ token, signedIn }: { token: string; signedIn: boolean
   return (
     <>
       {guest ? <GuestForm token={token} /> : <LoginForm next={`/join/${token}`} notice="" />}
-      {!signedIn && <><p className="my-4 text-center text-sm text-muted">or</p><Button variant="outline" size="lg" className="w-full" onClick={() => setGuest(!guest)}>{guest ? 'Sign in as a student' : 'Continue as guest'}</Button></>}
+      {!signedIn && <Button variant="outline" size="lg" className="mt-3 w-full" onClick={() => setGuest(!guest)}>{guest ? 'I’m a student' : 'Continue as guest'}</Button>}
     </>
   );
 }
@@ -81,5 +83,5 @@ function GuestForm({ token }: { token: string }) {
       setBusy(false);
     }
   };
-  return <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void go(); }}><Field label="Your name"><Input required maxLength={60} autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} /></Field><Problem>{error}</Problem><Button type="submit" size="lg" className="w-full" disabled={busy || !name.trim()}>{busy ? 'One moment…' : 'Ask to join'}</Button></form>;
+  return <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void go(); }}><Rows><Row label="Your name" required autoFocus maxLength={60} autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} /></Rows><Problem>{error}</Problem><Button type="submit" size="lg" className="w-full" disabled={busy || !name.trim()}>{busy ? 'One moment…' : 'Ask to join'}</Button></form>;
 }

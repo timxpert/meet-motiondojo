@@ -128,6 +128,10 @@ test('the joining link: guests ask, the instructor lets them in, and it opens on
   assert.equal(await code(share(s1)), 'not_allowed');
   assert.equal(await code(share(ada)), 'ok');
   assert.equal(await code(share(ada)), 'ok'); // the same link again
+  await sql(`update profiles set avatar_url = 'https://x/ada.jpg' where id = '${ada}'`);
+  const seen = await rpc<Record<string, unknown>>('meet_invite_peek', { hash: 'h1' });
+  assert.deepEqual([seen.live, seen.photo], [true, 'https://x/ada.jpg']); // whose class it is, and that it's on
+  await sql(`update profiles set avatar_url = null where id = '${ada}'`);
   const g = await rpc<{ participant: string }>('meet_invite_accept', { hash: 'h1', guest_name: 'Tola' });
   assert.equal((await knock(null, c.id, g.participant)).state, 'waiting');
   assert.equal(await code(knock(null, other.id, g.participant)), 'not_found');

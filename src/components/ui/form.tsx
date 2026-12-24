@@ -16,6 +16,15 @@ export function Field({ label, hint, children, className }: { label: string; hin
   );
 }
 
+/** Fields that belong together, as one box with a line between them */
+export const Rows = ({ children }: { children: ReactNode }) => <div className="divide-y divide-[#c4c4c4] overflow-hidden rounded-control border border-[#c4c4c4] focus-within:border-ink focus-within:ring-1 focus-within:ring-ink">{children}</div>;
+export const Row = ({ label, className, ...p }: { label: string } & ComponentProps<'input'>) => (
+  <label className="flex h-15 cursor-text items-center gap-3 px-4">
+    <span className="w-22 shrink-0 text-sm text-muted">{label}</span>
+    <input className={cn('h-full min-w-0 flex-1 bg-transparent text-base font-medium text-ink outline-none placeholder:font-normal placeholder:text-[#737373]', className)} {...p} />
+  </label>
+);
+
 /** On or off, with its meaning beside it */
 export function Switch({ label, hint, checked, onChange, disabled, dark }: { label: string; hint?: string; checked: boolean; onChange: (on: boolean) => void; disabled?: boolean; dark?: boolean }) {
   return (

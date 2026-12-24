@@ -226,7 +226,8 @@ select * into i from public.meet_invites where token_hash = hash;
 if not found then raise exception 'bad_invite'; end if;
 select * into c from public.meet_classes where id = i.class_id;
 if not public.meet_invite_usable(i, c) then raise exception 'bad_invite'; end if;
-return jsonb_build_object('title', c.title, 'slug', c.slug, 'startsAt', c.starts_at, 'instructor', (select name from public.profiles where id = c.instructor_id));
+return (select jsonb_build_object('title', c.title, 'slug', c.slug, 'startsAt', c.starts_at, 'live', c.status = 'live', 'instructor', p.name, 'photo', p.avatar_url)
+from (select 1) one left join public.profiles p on p.id = c.instructor_id);
 end $$;
 create or replace function public.meet_may_attend(actor uuid, ref text) returns boolean
 language sql stable security definer set search_path = public as $$
