@@ -28,6 +28,7 @@ const routes = {
   enter: await import('../src/app/api/classes/[id]/enter/route'),
   chat: await import('../src/app/api/classes/[id]/chat/route'),
   share: await import('../src/app/api/classes/[id]/share/route'),
+  screen: await import('../src/app/api/classes/[id]/screen/route'),
   faces: await import('../src/app/api/classes/[id]/faces/route'),
   frame: await import('../src/app/api/classes/[id]/frame/route'),
   guest: await import('../src/app/api/guest/route'),
@@ -176,6 +177,21 @@ test('a guest gets into one class, after the instructor lets them in', async () 
   await tell(teacher, c.id, { type: 'guests', allowed: true });
   assert.equal((await g.send(routes.enter.POST, {}, { id: other.id })).status, 404);
   assert.equal((await g.send(routes.classes.POST, form())).status, 401);
+});
+
+test('the phone app gets a pass that can only show the teacher’s screen', async () => {
+  const c = await schedule();
+  const ask = (b: Browser) => b.send(routes.screen.POST, {}, { id: c.id });
+  assert.equal((await ask(teacher)).status, 403); // not started
+  await tell(teacher, c.id, { type: 'start' });
+  assert.equal((await ask(student)).status, 403);
+  const me = (await teacher.send(routes.enter.POST, {}, { id: c.id })).json.participant;
+  const pass = (await ask(teacher)).json;
+  assert.equal(pass.token, `room-${c.id}|screen:${me}|presenter`);
+  // It isn't a person: no attendance, and nobody is thrown out
+  await hook({ type: 'joined', room: 'room-' + c.id, person: 'screen:' + me, peer: 'scr', joinedAt: new Date().toISOString() });
+  assert.equal(await sql(`select count(*) from meet_attendance where peer_id = 'scr'`), '0');
+  assert.ok(!video.named('removePeer').some((x) => x[2] === 'scr'));
 });
 
 test('a new topic reaches everyone in the class', async () => {

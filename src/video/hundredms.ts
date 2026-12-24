@@ -1,4 +1,5 @@
 import { HMSNotificationTypes, HMSReactiveStore, HMSRoomState, selectLocalPeerRole, selectPeers, selectRecordingState, selectRoomState, selectSpeakers, selectTracksMap } from '@100mslive/hms-video-store';
+import { withPhoneScreens } from './presenter';
 import type { LiveRoom, Peer, RoomMessage, RoomState } from './types';
 
 const idle: RoomState = { status: 'idle', peers: [], can: { mic: false, cam: false, screen: false }, recording: false, soundBlocked: false };
@@ -24,7 +25,7 @@ export function createRoom(): LiveRoom {
     const allowed = store.getState(selectLocalPeerRole)?.publishParams?.allowed ?? [];
     const rec = store.getState(selectRecordingState);
     const on = (id?: string) => Boolean(id && tracks[id]?.enabled);
-    const peers = store.getState(selectPeers).map((p): Peer => ({
+    const peers = withPhoneScreens(store.getState(selectPeers).map((p): Peer => ({
       id: p.id,
       person: p.customerUserId ?? '',
       name: p.name,
@@ -35,7 +36,7 @@ export function createRoom(): LiveRoom {
       screen: p.auxiliaryTracks.find((t) => tracks[t]?.type === 'video' && tracks[t]?.source === 'screen') ?? null,
       hand: p.isHandRaised,
       speaking: Object.values(speakers).some((s) => s.peerID === p.id && s.audioLevel > 5),
-    })).filter((p) => p.person !== 'recorder');
+    })).filter((p) => p.person !== 'recorder'));
     const status: RoomState['status'] = ending
       ?? (phase === HMSRoomState.Connected ? 'in'
         : phase === HMSRoomState.Reconnecting ? 'reconnecting'

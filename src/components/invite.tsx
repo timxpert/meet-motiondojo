@@ -1,6 +1,7 @@
 'use client';
 import { Check, Copy, Share2, UserPlus } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { inPhoneApp, sendLink } from '@/lib/phone-app';
 import { api } from '@/lib/request';
 import { Button } from './ui/button';
 import { Dialog } from './ui/dialog';
@@ -10,13 +11,13 @@ import { Problem } from './ui/form';
 export function InviteDialog({ link, title, onClose }: { link: string; title: string; onClose: () => void }) {
   const [copied, setCopied] = useState(false);
   useEffect(() => setCopied(false), [link]);
-  const canSend = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
+  const canSend = inPhoneApp() || (typeof navigator !== 'undefined' && typeof navigator.share === 'function');
   return (
     <Dialog open={Boolean(link)} onClose={onClose} title="Invite students">
       <input id="invite-link" readOnly value={link} aria-label="Class link" onFocus={(e) => e.target.select()} className="h-12 w-full rounded-control border border-[#c4c4c4] px-3" />
       <div className="mt-3 flex gap-2.5">
         <Button className="flex-1" variant={canSend ? 'outline' : 'primary'} onClick={() => void navigator.clipboard.writeText(link).then(() => setCopied(true), () => (document.getElementById('invite-link') as HTMLInputElement).select())}>{copied ? <Check /> : <Copy />}{copied ? 'Copied' : 'Copy'}</Button>
-        {canSend && <Button className="flex-1" onClick={() => void navigator.share({ title, text: title, url: link }).catch(() => {})}><Share2 />Share</Button>}
+        {canSend && <Button className="flex-1" onClick={() => (inPhoneApp() ? sendLink(title, link) : void navigator.share({ title, text: title, url: link }).catch(() => {}))}><Share2 />Share</Button>}
       </div>
     </Dialog>
   );

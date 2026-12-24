@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { cn } from '@/lib/cn';
 import { duration } from '@/lib/format';
+import { inPhoneApp, sharePhoneScreen, stopPhoneScreen } from '@/lib/phone-app';
 import { api, RequestError } from '@/lib/request';
 import type { ChatRow, Entry, Faces, Media } from '@/lib/types';
 import { createRoom, type LiveRoom, type Peer, type RoomState } from '@/video';
@@ -139,6 +140,23 @@ export function Classroom({ slug, initial, guestsAllowed, startNow }: { slug: st
       setBusy(false);
     }
   }, [tell, join, say]);
+
+  const shareScreen = () => {
+    if (inPhoneApp() && host) {
+      if (me?.screen) return stopPhoneScreen();
+      return run(api<{ token: string; name: string }>(`classes/${id}/screen`, 'POST', {}).then(sharePhoneScreen));
+    }
+    if (!canShare()) return setNoShare(true);
+    run(room!.setScreen(!me?.screen));
+  };
+  // The phone app keeps sending until it's told the class is over for this person, or that Android ended the share
+  const showing = useRef(false);
+  const over = left || live.status === 'ended' || live.status === 'removed';
+  useEffect(() => {
+    if (!inPhoneApp()) return;
+    if (over || (here && showing.current && !me?.screen)) stopPhoneScreen();
+    showing.current = Boolean(me?.screen);
+  }, [over, here, me?.screen]);
 
   const share = useCallback(async () => {
     const { link: l } = await api<{ link: string }>(`classes/${id}/share`, 'POST', {});
@@ -304,7 +322,7 @@ export function Classroom({ slug, initial, guestsAllowed, startNow }: { slug: st
         <Control on={!!me?.cam} tone={me?.cam ? 'active' : 'off'} disabled={!live.can.cam} label={!live.can.cam ? 'The instructor has turned cameras off' : me?.cam ? 'Turn camera off' : 'Turn camera on'} icon={me?.cam ? <Video /> : <VideoOff />} onClick={() => run(room!.setCam(!me?.cam))} />
         {me?.cam && !canShare() && <Control label="Switch camera" icon={<SwitchCamera />} onClick={() => run(room!.flipCamera())} />}
         {live.can.screen && (host || canShare()) && <Control on={!!me?.screen} tone={me?.screen ? 'active' : undefined} label={me?.screen ? 'Stop sharing' : 'Share screen'} text={me?.screen ? 'Stop sharing' : 'Share screen'} icon={me?.screen ? <MonitorX /> : <MonitorUp />}
-          onClick={() => (canShare() ? run(room!.setScreen(!me?.screen)) : setNoShare(true))} />}
+          onClick={() => shareScreen()} />}
         {!host && <Control on={!!me?.hand} tone={me?.hand ? 'active' : undefined} label={me?.hand ? 'Lower hand' : 'Raise hand'} icon={<Hand />} onClick={() => run(room!.raiseHand(!me?.hand))} />}
         <Control on={panel === 'chat'} label="Chat" badge={unread} icon={<MessageSquare />} onClick={() => open('chat')} />
         <Control on={panel === 'people'} label={desk.waiting.length ? `People, ${desk.waiting.length} waiting` : 'People'} badge={host ? desk.waiting.length + hands : undefined} icon={<Users />} onClick={() => open('people')} />
@@ -317,8 +335,8 @@ export function Classroom({ slug, initial, guestsAllowed, startNow }: { slug: st
           <Button variant="danger" onClick={() => { setAsking(false); run(tell({ type: 'end' }).then(() => setEntry((e) => ({ ...e, state: 'over', class: { ...e.class, status: 'ended' } }))).then(() => room!.leave())); }}>End for everyone</Button>
         </div>
       </Dialog>
-      <Dialog open={noShare} onClose={() => setNoShare(false)} title="Share from a computer">
-        <p>Phone browsers can’t share the screen. Open this class on a computer and tap the same button there.</p>
+      <Dialog open={noShare} onClose={() => setNoShare(false)} title="Share your screen">
+        <p>Phone browsers can’t share the screen. Use the Meet app for Android, or a computer.</p>
       </Dialog>
       <TopicDialog open={renaming} onClose={() => setRenaming(false)} topic={entry.class.title} action="Save"
         onSave={async (title) => { await tell({ type: 'rename', title }); retitle(title); setRenaming(false); }} />

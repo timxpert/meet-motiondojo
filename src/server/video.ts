@@ -5,7 +5,7 @@
 export type Media = { mic: boolean; cam: boolean; screen: boolean };
 
 /** Who someone is in the room. The server decides this; it's sealed in the join token. */
-export type Seat = { kind: 'host' } | { kind: 'member'; media: Media } | { kind: 'recorder' };
+export type Seat = { kind: 'host' } | { kind: 'member'; media: Media } | { kind: 'recorder' } | { kind: 'presenter' };
 
 /** Something that happened in a room, in the shape meet_event() takes */
 export type RoomEvent = { id: string; room: string; at: string } & (

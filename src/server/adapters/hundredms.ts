@@ -58,7 +58,7 @@ const layers = (sizes: Size[]) => sizes.map((s, i) => ({ rid: 'fhq'[i], scaleRes
 /** The 100ms template Meet needs: its roles and video quality */
 export function template(name: string, q = SHARP) {
   const members = allMemberMedia.map(memberRole);
-  const everyone = ['host', ...members];
+  const everyone = ['host', 'presenter', ...members];
   const publish = (m: Media, host: boolean) => ({
     allowed: [m.mic && 'audio', m.cam && 'video', m.screen && 'screen'].filter(Boolean),
     audio: { bitRate: 32, codec: 'opus' },
@@ -74,10 +74,10 @@ export function template(name: string, q = SHARP) {
   };
   // 100ms allows the last three unless told not to
   const none = { endRoom: false, removeOthers: false, mute: false, unmute: false, changeRole: false, sendRoomState: false, pollRead: false, pollWrite: false, browserRecording: false, rtmpStreaming: false, hlsStreaming: false };
-  const role = (n: string, m: Media, host: boolean, priority: number) => ({
+  const role = (n: string, m: Media, host: boolean, priority: number, hears = everyone) => ({
     name: n,
     publishParams: publish(m, host),
-    subscribeParams: subscribe,
+    subscribeParams: { ...subscribe, subscribeToRoles: hears },
     // Ending the class and removing people go through our server, so the browser never needs those permissions
     permissions: host ? { ...none, mute: true, changeRole: true } : none,
     priority, // 1 to 5, 1 matters most
@@ -88,6 +88,8 @@ export function template(name: string, q = SHARP) {
     roles: {
       host: role('host', { mic: true, cam: true, screen: true }, true, 1),
       ...Object.fromEntries(allMemberMedia.map((m) => [memberRole(m), role(memberRole(m), m, false, 5)])),
+      // The phone app's screen. It receives nothing: its owner already hears the class in the app's page.
+      presenter: role('presenter', { mic: false, cam: false, screen: true }, false, 1, ['presenter']),
       recorder: role('recorder', { mic: false, cam: false, screen: false }, false, 5),
     },
   };

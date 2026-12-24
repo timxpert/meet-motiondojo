@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { Button } from '@/components/ui/button';
 import { Avatar } from '@/components/ui/bits';
 import { cn } from '@/lib/cn';
+import { inPhoneApp } from '@/lib/phone-app';
 import type { LiveRoom, Peer } from '@/video';
 
 export function Video({ room, track, mirror, fit, videoRef }: { room: LiveRoom; track: string; mirror?: boolean; fit: 'cover' | 'contain'; videoRef?: RefObject<HTMLVideoElement | null> }) {
@@ -106,7 +107,8 @@ export function Stage({ room, peers, screenRef, bare }: { room: LiveRoom; peers:
   return (
     <div ref={box} className={cn('flex min-h-0 flex-1 flex-col gap-2.5 bg-ink p-2.5', sharer && 'lg:flex-row', full && 'p-0')}>
       <div className="relative min-h-0 min-w-0 flex-1 overflow-hidden rounded-[14px] bg-black">
-        {sharer ? <Video room={room} track={sharer.screen!} fit="contain" videoRef={screenRef} /> : <Tile room={room} peer={focus} large className="absolute inset-0" />}
+        {/* In the phone app their own screen would show itself, over and over */}
+        {sharer?.me && inPhoneApp() ? <div className="grid size-full place-items-center text-on-dark-muted"><MonitorUp className="size-12" /></div> : sharer ? <Video room={room} track={sharer.screen!} fit="contain" videoRef={screenRef} /> : <Tile room={room} peer={focus} large className="absolute inset-0" />}
         {sharer && <span className="absolute top-2.5 left-2.5 flex items-center gap-1.5 rounded-lg bg-ink/80 px-2.5 py-1 text-[13px] text-on-dark"><MonitorUp className="size-4" />{sharer.me ? 'You’re sharing your screen' : `${sharer.name}’s screen`}</span>}
         {!bare && (
           <Button variant="dark" size="icon" className="absolute right-2.5 bottom-2.5" onClick={fullScreen} aria-label={full ? 'Leave full screen' : 'Full screen'} title={full ? 'Leave full screen' : 'Full screen'}><Maximize /></Button>
