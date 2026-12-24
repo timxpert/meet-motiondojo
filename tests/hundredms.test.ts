@@ -138,8 +138,11 @@ test('refused keys are told apart from an outage', async () => {
 test('ending a room locks it; recording uses our page', async () => {
   await v.endRoom('R');
   assert.deepEqual([seen.at(-1)!.path, seen.at(-1)!.body.lock], ['/active-rooms/R/end-room', true]);
-  assert.equal(await v.startRecording('R', 'https://meet.test/recorder/1?key=k'), '642531cf94091a5af841456d');
+  assert.equal(await v.startRecording('R', 'https://meet.test/recorder/1?key=k', 'landscape'), '642531cf94091a5af841456d');
   assert.equal(seen.at(-1)!.body.meeting_url, 'https://meet.test/recorder/1?key=k');
+  assert.deepEqual(seen.at(-1)!.body.resolution, { width: 1280, height: 720 });
+  await v.startRecording('R', 'https://meet.test/recorder/1?key=k', 'portrait');
+  assert.deepEqual(seen.at(-1)!.body.resolution, { width: 1080, height: 1920 }); // the tallest 100ms takes
 });
 
 test('a finished recording is the video file, not the chat log', async () => {

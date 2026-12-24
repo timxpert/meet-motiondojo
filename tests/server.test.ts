@@ -125,10 +125,12 @@ test('a class from start to finish', async () => {
   // Nothing is recorded by itself. An admin starts it, and asking twice makes one.
   await hook({ type: 'joined', room: 'room-' + c.id, person: t.json.participant, peer: 'pt', joinedAt: new Date().toISOString() });
   assert.equal(video.named('startRecording').length, 0);
-  for (const who of [teacher, student]) for (const type of ['record', 'stop-recording']) assert.equal((await tell(who, c.id, { type })).status, 403);
-  await Promise.all([tell(admin, c.id, { type: 'record' }), tell(admin, c.id, { type: 'record' })]);
+  for (const who of [teacher, student]) for (const type of ['record', 'stop-recording']) assert.equal((await tell(who, c.id, { type, shape: 'portrait' })).status, 403);
+  await Promise.all([tell(admin, c.id, { type: 'record', shape: 'landscape' }), tell(admin, c.id, { type: 'record', shape: 'landscape' })]);
   const starts = video.named('startRecording');
   assert.equal(starts.length, 1);
+  assert.equal(starts[0][3], 'landscape');
+  assert.equal((await tell(admin, c.id, { type: 'record' })).status, 400); // portrait or landscape has to be said
 
   // The recorder's key opens this class only, to watch
   const page = new URL(starts[0][2] as string);
@@ -207,8 +209,8 @@ test('coming back closes the connection a crashed app left behind, and nobody el
 });
 
 test('when the phone app stops, the reason reaches the admin’s activity list', async () => {
-  assert.equal((await new Browser().send(routes.problem.POST, { why: 'x' })).status, 401);
-  assert.equal((await teacher.send(routes.problem.POST, { why: 'SecurityException at ClassService' })).status, 200);
+  assert.equal((await new Browser().send(routes.problem.POST, { kind: 'app', why: 'x' })).status, 401);
+  assert.equal((await teacher.send(routes.problem.POST, { kind: 'app', why: 'SecurityException at ClassService' })).status, 200);
   assert.equal(await sql(`select detail from meet_activity where action = 'Phone app stopped' and actor = '${teacherId}'`), 'SecurityException at ClassService');
 });
 
@@ -224,7 +226,7 @@ test('a new topic reaches everyone in the class', async () => {
 const finished = async (url: string, size: number) => {
   const c = await schedule();
   await tell(teacher, c.id, { type: 'start' });
-  await tell(admin, c.id, { type: 'record' });
+  await tell(admin, c.id, { type: 'record', shape: 'landscape' });
   const rid = await sql(`select id from meet_recordings where class_id = '${c.id}'`);
   await db.rpc('meet_event', { e: { id: crypto.randomUUID(), type: 'rec_finished', room: 'room-' + c.id, at: new Date().toISOString(), recording: ['rec' + video.n], url, seconds: 60, bytes: size } });
   return { c, rid, status: () => sql(`select status from meet_recordings where id = '${rid}'`) };
@@ -300,10 +302,10 @@ test('when the recorder will not start, the class carries on and the admin can t
   video.failRecording = true;
   const c = await schedule();
   await tell(teacher, c.id, { type: 'start' });
-  assert.equal((await tell(admin, c.id, { type: 'record' })).status, 200);
+  assert.equal((await tell(admin, c.id, { type: 'record', shape: 'landscape' })).status, 200);
   assert.equal(await sql(`select string_agg(status, ',') from meet_recordings where class_id = '${c.id}'`), 'failed');
   video.failRecording = false;
-  await tell(admin, c.id, { type: 'record' });
+  await tell(admin, c.id, { type: 'record', shape: 'landscape' });
   assert.equal(await sql(`select string_agg(status, ',' order by requested_at) from meet_recordings where class_id = '${c.id}'`), 'failed,requested');
   const rid = await sql(`select id from meet_recordings where class_id = '${c.id}' and status = 'requested'`);
   video.state = { status: 'finished', seconds: 9, bytes: 9 }; // its webhook got lost

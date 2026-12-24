@@ -58,8 +58,9 @@ export async function command(actor: string, id: string, b: Raw): Promise<unknow
       await rpc('meet_class_cancel', { actor, cid: id });
       return sendAlerts();
     case 'record': {
+      const shape = oneOf(b.shape, 'portrait', 'landscape');
       const rid = await rpc<string | null>('meet_recording_request', { actor, cid: id });
-      if (rid) await record(rid, id, await room());
+      if (rid) await record(rid, id, await room(), shape);
       return;
     }
     case 'stop-recording':

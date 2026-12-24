@@ -1,5 +1,6 @@
 'use client';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { cn } from '@/lib/cn';
 import { api } from '@/lib/request';
 import type { Faces } from '@/lib/types';
 import { createRoom, type LiveRoom, type RoomState } from '@/video';
@@ -25,12 +26,17 @@ export function Recorder({ classId, sealed }: { classId: string; sealed: string 
     });
   }, [classId, sealed]);
   const { peers } = useFaces(live.peers, () => api<{ faces: Faces }>('recorder', 'POST', { classId, key: sealed }).then((s) => s.faces));
-  // People who only listen don't need a tile in the recording
-  const seen = peers.filter((p) => p.host || p.cam || p.screen || p.speaking);
+  // A small class shows everyone. In a big one, people who only listen don't need a tile, and
+  // someone who spoke keeps theirs for a while, so tiles don't come and go with every sentence.
+  const heard = useRef(new Map<string, number>());
+  const now = Date.now();
+  peers.filter((p) => p.speaking).forEach((p) => heard.current.set(p.person, now));
+  const seen = peers.length <= 4 ? peers : peers.filter((p) => p.host || p.cam || p.screen || now - (heard.current.get(p.person) ?? 0) < 30_000);
   return (
-    <div className="fixed inset-0 flex flex-col bg-ink text-on-dark">
+    // An upright recording is 1080 wide, so everything on it is drawn larger to be read on a phone
+    <div className="fixed inset-0 flex flex-col bg-ink text-on-dark portrait:[zoom:2]">
       {room && live.status !== 'idle' && <Stage room={room} peers={seen} bare />}
-      <div className="flex h-11 items-center gap-2.5 px-4 pb-1.5">
+      <div className={cn('flex h-11 items-center gap-2.5 px-4 pb-1.5', seen.some((p) => p.screen) && 'portrait:hidden')}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/icon-192.png" alt="" className="size-6 rounded-md" />
         <span className="truncate font-semibold">{title}</span>

@@ -2,6 +2,7 @@
 import { Download } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
+import { cn } from '@/lib/cn';
 import { bytes } from '@/lib/format';
 import { api } from '@/lib/request';
 import type { RecordingCard } from '@/lib/types';
@@ -13,6 +14,7 @@ import { Problem } from './ui/form';
 export function Player({ src, poster, id, title }: { src: string; poster: string | null; id: string; title: string }) {
   const video = useRef<HTMLVideoElement>(null);
   const [error, setError] = useState('');
+  const [tall, setTall] = useState(false);
   const key = `meet-watch-${id}`;
   useEffect(() => {
     const v = video.current;
@@ -30,7 +32,7 @@ export function Player({ src, poster, id, title }: { src: string; poster: string
   }, [key]);
   return (
     <div>
-      <video ref={video} src={src} poster={poster ?? undefined} controls playsInline preload="metadata" controlsList="nodownload" aria-label={title} className="aspect-video w-full rounded-panel bg-ink" onError={() => setError('Video stopped. Reload the page.')} />
+      <video ref={video} src={src} poster={poster ?? undefined} controls playsInline preload="metadata" controlsList="nodownload" aria-label={title} onLoadedMetadata={(e) => setTall(e.currentTarget.videoHeight > e.currentTarget.videoWidth)} className={cn('rounded-panel bg-ink', tall ? 'mx-auto aspect-[9/16] max-h-[80dvh]' : 'aspect-video w-full')} onError={() => setError('Video stopped. Reload the page.')} />
       <Problem className="mt-3">{error}</Problem>
     </div>
   );

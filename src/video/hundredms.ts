@@ -1,5 +1,6 @@
-import { HMSNotificationTypes, HMSReactiveStore, HMSRoomState, selectLocalPeerRole, selectPeers, selectRecordingState, selectRoomState, selectSpeakers, selectTracksMap } from '@100mslive/hms-video-store';
+import { HMSNotificationTypes, HMSReactiveStore, HMSRoomState, selectConnectionQualityByPeerID, selectLocalPeer, selectLocalPeerRole, selectPeers, selectRecordingState, selectRoomState, selectSpeakers, selectTracksMap } from '@100mslive/hms-video-store';
 import { onePerPerson } from './people';
+import { soundWatch } from './sound';
 import type { LiveRoom, Peer, RoomMessage, RoomState } from './types';
 
 const idle: RoomState = { status: 'idle', peers: [], can: { mic: false, cam: false, screen: false }, recording: false, soundBlocked: false };
@@ -11,6 +12,7 @@ export function createRoom(): LiveRoom {
   const listeners = new Set<() => void>();
   let message: (m: RoomMessage) => void = () => {};
   let problem: (t: string) => void = () => {};
+  let trouble: (what: 'microphone' | 'connection') => void = () => {};
   let ending: 'ended' | 'removed' | 'elsewhere' | 'lost' | null = null;
   let joined = false;
   let leaving = false;
@@ -100,6 +102,22 @@ export function createRoom(): LiveRoom {
     return mine?.auxiliaryTracks.find((id) => t[id]?.type === 'video' && t[id]?.source === 'screen');
   };
 
+  const listen = soundWatch({
+    // Off and on again makes 100ms ask Android for the microphone afresh
+    restartMic: () => void actions.setLocalAudioEnabled(false).then(() => actions.setLocalAudioEnabled(true)).catch(() => {}),
+    report: (what) => trouble(what),
+  });
+  setInterval(() => {
+    const me = store.getState(selectLocalPeer);
+    if (!joined || !me) return;
+    const id = me.audioTrack;
+    const track = id && store.getState(selectTracksMap)[id]?.enabled ? actions.getNativeTrackById(id) : undefined;
+    const quality = store.getState(selectConnectionQualityByPeerID(me.id))?.downlinkQuality ?? 5;
+    listen({ mic: !track ? 'off' : track.muted || track.readyState === 'ended' ? 'silent' : 'working', weak: quality >= 0 && quality <= 1 });
+    // Another app's sound can pause ours, and nothing starts it again
+    if (!soundBlocked) document.querySelectorAll('audio').forEach((a) => a.srcObject && a.paused && void a.play().catch(() => {}));
+  }, 2000);
+
   return {
     get: () => state,
     subscribe(f) {
@@ -108,6 +126,7 @@ export function createRoom(): LiveRoom {
     },
     onMessage: (f) => void (message = f),
     onProblem: (f) => void (problem = f),
+    onTrouble: (f) => void (trouble = f),
 
     async join({ token, name, mic, cam }) {
       ending = null;

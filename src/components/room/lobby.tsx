@@ -60,7 +60,7 @@ export function Lobby({ entry, ready, busy, onStart, onReady, spent }: { entry: 
   return (
     <div className="mx-auto grid w-full max-w-4xl items-center gap-8 md:grid-cols-[1.15fr_1fr]">
       <div>
-        <div className="relative grid aspect-video place-items-center overflow-hidden rounded-panel bg-stage">
+        <div className="relative mx-auto grid aspect-video place-items-center overflow-hidden rounded-panel bg-stage max-md:portrait:aspect-[3/4] max-md:portrait:max-h-[52dvh]">
           {cam ? <video ref={video} autoPlay playsInline muted className="absolute inset-0 size-full -scale-x-100 object-cover" /> : <Avatar name={entry.name} className="size-24 bg-stage-line text-3xl text-on-dark" />}
         </div>
         <div className="mt-3 flex justify-center gap-2.5">

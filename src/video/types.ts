@@ -42,6 +42,8 @@ export interface LiveRoom {
   onMessage(fn: (m: RoomMessage) => void): void;
   /** Something went wrong that the person can act on (e.g. the camera is blocked) */
   onProblem(fn: (text: string) => void): void;
+  /** The sound is suffering: this person's microphone was cut off (and restarted), or their connection is weak */
+  onTrouble(fn: (what: 'microphone' | 'connection') => void): void;
   join(o: { token: string; name: string; mic: boolean; cam: boolean }): Promise<void>;
   leave(): Promise<void>;
   setMic(on: boolean): Promise<void>;

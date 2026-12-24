@@ -64,7 +64,7 @@ export function template(name: string, q = SHARP) {
     audio: { bitRate: 32, codec: 'opus' },
     video: camera(host ? q.host : q.student),
     // 10 is the most 100ms accepts for a screen, whatever its docs say
-    screen: { bitRate: 2000, codec: 'vp8', frameRate: 10, width: 1920, height: 1080 },
+    screen: { bitRate: 1500, codec: 'vp8', frameRate: 10, width: 1920, height: 1080 },
     ...((host || q.student.length > 1) && { simulcast: { video: { layers: layers(host ? q.host : q.student) } } }),
   });
   const subscribe = {
@@ -164,8 +164,10 @@ export const hundredms = (notes: Notes): VideoProvider => ({
     // lock: tokens already handed out stop working too
     await call('POST', `/active-rooms/${roomId}/end-room`, { reason: 'Class has ended', lock: true });
   },
-  async startRecording(roomId, pageUrl) {
-    return (await call<{ id: string }>('POST', `/recordings/room/${roomId}/start`, { meeting_url: pageUrl, resolution: { width: 1280, height: 720 } })).id;
+  async startRecording(roomId, pageUrl, shape) {
+    // A phone's screen is tall and narrow, so an upright recording needs every line 100ms allows
+    const resolution = shape === 'portrait' ? { width: 1080, height: 1920 } : { width: 1280, height: 720 };
+    return (await call<{ id: string }>('POST', `/recordings/room/${roomId}/start`, { meeting_url: pageUrl, resolution })).id;
   },
   async stopRecording(roomId) {
     await call('POST', `/recordings/room/${roomId}/stop`);

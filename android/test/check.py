@@ -20,6 +20,12 @@ for key, least in [('screen', 10), ('voice', 300), ('face', 45)]: grew('other ap
 # With the app swiped away the camera rests, and starts again when they come back
 for key, least in [('screen', 6), ('voice', 180)]: grew('swiped away', key, least)
 grew('back', 'face', 20)
+def pictures(part): return [int(m[1]) for l in parts.get(part, []) if (m := re.search(r'pictures=(\d+)', l))]
+ok('no pictures while Meet itself is in front', max(pictures('start'), default=1) == 0)
+back = pictures('back')
+ok(f'nor after coming back {back}', len(back) > 1 and back[1] == back[-1])
+cam = next((m for l in log if (m := re.match(r'camera (\d+)x(\d+)', l))), None)
+ok(f'the camera is upright on an upright phone ({cam and cam[0]})', bool(cam) and int(cam[2]) > int(cam[1]))
 sizes = [tuple(map(int, m.groups())) for l in parts.get('on its side', []) if (m := re.search(r'size=(\d+)x(\d+)', l))]
 ok('turning the phone turns the picture', any(w > h for w, h in sizes))
 ok('coming back finds the same class', sum(l.startswith('opened') for l in log) == 1)

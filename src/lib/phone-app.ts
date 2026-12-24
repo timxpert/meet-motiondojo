@@ -38,20 +38,44 @@ function film(): Film {
   };
 }
 
-let now: { film: Film; last: ImageBitmap | null; again: ReturnType<typeof setInterval> } | null = null;
+let now: { film: Film; last: ImageBitmap; again: ReturnType<typeof setInterval>; shown: boolean } | null = null;
 let answer: ((m: FromApp) => void) | null = null;
-let first: (() => void) | null = null;
+const watchers = new Set<() => void>();
+const changed = () => watchers.forEach((f) => f());
+
+/** Sharing has begun, but they haven't opened anything to show yet */
+export const nothingShownYet = () => Boolean(now && !now.shown);
+export const watchPhoneScreen = (f: () => void) => {
+  watchers.add(f);
+  return () => void watchers.delete(f);
+};
 let left: () => void = () => {};
 let stopped: (why: string) => void = () => {};
 
+/* While Meet is in front, a picture of the screen is a picture of Meet, showing itself smaller and smaller.
+   So those are left out, and the class keeps seeing the last app that was open. */
+const LEAVING = 500; // Meet is still sliding off the screen
+let awayAt = 0;
+if (typeof window !== 'undefined')
+  window.addEventListener('blur', () => {
+    awayAt = Date.now();
+    if (now) send({ type: 'got' });
+  });
+
 async function picture(data: ArrayBuffer) {
+  if (document.hasFocus()) return; // asked for again when they leave Meet
+  const early = awayAt + LEAVING - Date.now();
+  if (early > 0) return void setTimeout(() => void picture(data), early);
   try {
     const p = await createImageBitmap(new Blob([data], { type: 'image/jpeg' }));
     if (!now) return p.close();
     now.film.show(p);
-    now.last?.close();
+    now.last.close();
     now.last = p;
-    first?.();
+    if (!now.shown) {
+      now.shown = true;
+      changed();
+    }
   } finally {
     send({ type: 'got' }); // the app waits for this, so a slow phone sends fewer pictures instead of falling behind
   }
@@ -62,7 +86,8 @@ function finish() {
   const { film: f, last, again } = now;
   now = null;
   clearInterval(again);
-  last?.close();
+  last.close();
+  changed();
   f.track.stop();
   f.track.dispatchEvent(new Event('ended')); // what a browser does when sharing is stopped from outside the page
 }
@@ -79,6 +104,19 @@ function listen() {
   };
 }
 
+/** What the class sees until there's something to show */
+function card(): ImageBitmap {
+  const c = new OffscreenCanvas(720, 1280);
+  const pen = c.getContext('2d')!;
+  pen.fillStyle = '#0a0a0a';
+  pen.fillRect(0, 0, 720, 1280);
+  pen.fillStyle = '#ffffff';
+  pen.font = '600 36px Sora, sans-serif';
+  pen.textAlign = 'center';
+  pen.fillText('Starting soon', 360, 640);
+  return c.transferToImageBitmap();
+}
+
 /** Asks Android for the screen. After a yes, the page's getDisplayMedia() gives it, as it would on a computer. False if they said no. */
 export async function askForPhoneScreen(): Promise<boolean> {
   finish();
@@ -90,13 +128,11 @@ export async function askForPhoneScreen(): Promise<boolean> {
   if (m.type === 'cancelled') return false;
   if (m.type === 'failed') throw new Error(m.why);
   const f = film();
-  await new Promise<void>((done) => {
-    first = done;
-    setTimeout(done, 3000);
-    // Android only sends a picture when something moves. Repeating the last one lets people who join later see it.
-    now = { film: f, last: null, again: setInterval(() => now?.last && now.film.show(now.last), 1000) };
-    send({ type: 'got' });
-  });
+  const last = card();
+  f.show(last);
+  // Android only sends a picture when something moves. Repeating the last one lets people who join later see it.
+  now = { film: f, last, again: setInterval(() => now?.film.show(now.last), 1000), shown: false };
+  changed();
   navigator.mediaDevices.getDisplayMedia = async () => new MediaStream([f.track]);
   return true;
 }

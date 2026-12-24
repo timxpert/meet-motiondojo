@@ -8,11 +8,12 @@ const html = `<!doctype html><meta name=viewport content="width=device-width"><b
 import { askForPhoneScreen, inPhoneApp, keepInClass, onAppStopped } from '/phone-app.js';
 const log = (x) => fetch('/log', { method: 'POST', body: x });
 const real = createImageBitmap;
-let size = '', light = 0;
+let size = '', light = 0, pictures = 0;
 window.createImageBitmap = async (b) => {
   const p = await real(b);
   const pen = new OffscreenCanvas(8, 8).getContext('2d');
   pen.drawImage(p, 0, 0, 8, 8);
+  pictures++;
   size = p.width + 'x' + p.height;
   light = Math.max(...pen.getImageData(0, 0, 8, 8).data.filter((_, i) => i % 4 < 3));
   return p;
@@ -31,7 +32,9 @@ await log('opened, app ' + inPhoneApp());
 onAppStopped((why) => log('stopped before: ' + why));
 let voice = async () => 0, face = async () => 0, screen = async () => 0;
 try {
-  const s = await navigator.mediaDevices.getUserMedia({ audio: true, video: true });
+  const s = await navigator.mediaDevices.getUserMedia({ audio: true, video: { width: { ideal: 1280 }, height: { ideal: 720 } } });
+  const eye = document.createElement('video'); eye.muted = true; eye.srcObject = s; await eye.play();
+  await log('camera ' + eye.videoWidth + 'x' + eye.videoHeight);
   await log('devices ' + s.getTracks().map((t) => t.kind + ':' + t.readyState).sort());
   voice = await call(s.getAudioTracks()[0], s);
   face = await call(s.getVideoTracks()[0], s);
@@ -47,7 +50,7 @@ go.onclick = async () => {
     await log('sharing');
   } catch (e) { await log('share failed ' + e); }
 };
-setInterval(async () => log(['sent', 'screen=' + await screen(), 'voice=' + await voice(), 'face=' + await face(), 'size=' + size, 'light=' + light, document.visibilityState].join(' ')), 2000);
+setInterval(async () => log(['sent', 'screen=' + await screen(), 'voice=' + await voice(), 'face=' + await face(), 'pictures=' + pictures, 'size=' + size, 'light=' + light, document.visibilityState].join(' ')), 2000);
 </script>`;
 http.createServer((q, r) => {
   if (q.url === '/phone-app.js') return void r.writeHead(200, { 'Content-Type': 'text/javascript' }).end(phoneApp);

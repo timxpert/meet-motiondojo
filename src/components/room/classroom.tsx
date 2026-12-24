@@ -1,5 +1,5 @@
 'use client';
-import { Circle, Hand, MessageSquare, Mic, MicOff, MonitorUp, MonitorX, Pencil, PhoneOff, SwitchCamera, UserPlus, Users, Video, VideoOff, Volume2, WifiOff, X } from 'lucide-react';
+import { Circle, Hand, MessageSquare, Mic, MicOff, MonitorUp, MonitorX, Pencil, PhoneOff, RectangleHorizontal, RectangleVertical, SwitchCamera, UserPlus, Users, Video, VideoOff, Volume2, WifiOff, X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
@@ -56,6 +56,7 @@ export function Classroom({ slug, initial, guestsAllowed, startNow }: { slug: st
   const [asking, setAsking] = useState(false);
   const [noShare, setNoShare] = useState(false);
   const [renaming, setRenaming] = useState(false);
+  const [shaping, setShaping] = useState(false);
   const screenRef = useRef<HTMLVideoElement>(null);
   const joining = useRef(false);
   const early = useRef<{ at: number; entry: Promise<Entry> } | null>(null);
@@ -89,6 +90,10 @@ export function Classroom({ slug, initial, guestsAllowed, startNow }: { slug: st
     if (!room) return;
     let again: ReturnType<typeof setTimeout> | undefined;
     room.onProblem(setNotice);
+    room.onTrouble((what) => {
+      setNotice(what === 'connection' ? 'Your connection is weak' : 'Your microphone stopped, so we restarted it');
+      void api('app-problem', 'POST', { kind: 'sound', why: what }).catch(() => {});
+    });
     room.onMessage((m) => {
       if (m.type === 'chat-open' && m.trusted) setChatOpen((m.data as { open: boolean }).open);
       if (m.type === 'title' && m.trusted) retitle((m.data as { title: string }).title);
@@ -186,7 +191,7 @@ export function Classroom({ slug, initial, guestsAllowed, startNow }: { slug: st
     keepInClass(true, () => void leave());
     return () => keepInClass(false);
   }, [inClass, leave]);
-  useEffect(() => onAppStopped((why) => void api('app-problem', 'POST', { why }).catch(() => {})), []);
+  useEffect(() => onAppStopped((why) => void api('app-problem', 'POST', { kind: 'app', why }).catch(() => {})), []);
 
   const share = useCallback(async () => {
     const { link: l } = await api<{ link: string }>(`classes/${id}/share`, 'POST', {});
@@ -315,7 +320,7 @@ export function Classroom({ slug, initial, guestsAllowed, startNow }: { slug: st
         <img src="/icon-192.png" alt="" className="hidden size-8 rounded-lg sm:block" />
         <div className="min-w-0 flex-1 leading-tight"><h1 className="text-base sm:text-lg">{host ? <button type="button" onClick={() => setRenaming(true)} title="Change topic" className="flex max-w-full items-center gap-1.5 py-0.5"><span className="truncate">{entry.class.title}</span><Pencil className="size-3.5 shrink-0" aria-label="Change topic" /></button> : <span className="block truncate">{entry.class.title}</span>}</h1>{since !== null && <Timer since={since} />}</div>
         {entry.canRecord ? (
-          <Button variant="dark" size="sm" disabled={recording === 'starting'} onClick={() => run(tell({ type: recording === 'on' ? 'stop-recording' : 'record' }).then(look))} aria-label={recording === 'on' ? 'Stop recording' : 'Start recording'}>
+          <Button variant="dark" size="sm" disabled={recording === 'starting'} onClick={() => (recording === 'on' ? run(tell({ type: 'stop-recording' }).then(look)) : setShaping(true))} aria-label={recording === 'on' ? 'Stop recording' : 'Start recording'}>
             <Circle className={cn('size-3', recording === 'on' ? 'fill-[#ff3b30] text-[#ff3b30]' : 'fill-current')} />{recording === 'on' ? 'Stop' : recording === 'starting' ? 'Starting…' : 'Record'}
           </Button>
         ) : recording === 'on' && <span role="status" className="flex items-center gap-1.5 text-sm font-semibold"><Circle className="size-3 fill-[#ff3b30] text-[#ff3b30]" aria-hidden />Recording</span>}
@@ -361,6 +366,13 @@ export function Classroom({ slug, initial, guestsAllowed, startNow }: { slug: st
         <div className="flex flex-col gap-2.5 sm:flex-row sm:justify-end">
           <Button variant="outline" onClick={leave}>Just leave</Button>
           <Button variant="danger" onClick={() => { setAsking(false); run(tell({ type: 'end' }).then(() => setEntry((e) => ({ ...e, state: 'over', class: { ...e.class, status: 'ended' } }))).then(() => room!.leave())); }}>End for everyone</Button>
+        </div>
+      </Dialog>
+      <Dialog open={shaping} onClose={() => setShaping(false)} title="Record">
+        <div className="grid grid-cols-2 gap-2.5">
+          {([['portrait', 'Portrait', RectangleVertical], ['landscape', 'Landscape', RectangleHorizontal]] as const).map(([shape, name, Icon]) => (
+            <Button key={shape} variant="outline" className="h-28 flex-col [&_svg]:size-8" onClick={() => { setShaping(false); run(tell({ type: 'record', shape }).then(look)); }}><Icon />{name}</Button>
+          ))}
         </div>
       </Dialog>
       <Dialog open={noShare} onClose={() => setNoShare(false)} title="Share your screen">

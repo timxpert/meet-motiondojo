@@ -3,17 +3,18 @@ import { appUrl } from './env';
 import { deps, rpc } from './deps';
 import { seal } from './session';
 import { takeAudio } from './audio';
+import type { Shape } from './video';
 
 /* A recording's life: requested -> recording -> processing -> ready (or failed).
    The provider keeps finished files for about 15 days; "ready" means our own
    copy is in R2 and its size was checked. */
 
 /** Asks the provider to record. `rid` was reserved in the database first, so two requests can't start two. */
-export async function record(rid: string, classId: string, roomId: string) {
+export async function record(rid: string, classId: string, roomId: string, shape: Shape) {
   try {
     // The provider's recorder is a browser. It opens our own page, so recordings look like Motion Dojo.
     const page = `${appUrl()}/recorder/${classId}?key=${seal('recorder', classId, 900)}`;
-    await rpc('meet_recording_accepted', { rid, provider: await deps.video.startRecording(roomId, page) });
+    await rpc('meet_recording_accepted', { rid, provider: await deps.video.startRecording(roomId, page, shape) });
   } catch (e) {
     console.error('[meet] recording:', (e as AppError).detail || (e as Error).message);
     await rpc('meet_log', { actor: null, action: 'Problem', detail: `recording: ${(e as AppError).detail || (e as Error).message}` });

@@ -18,8 +18,8 @@ export class FakeVideo implements VideoProvider {
   removePeer = (r: string, p: string, why: string) => this.note('removePeer', r, p, why);
   broadcast = (r: string, t: string, d: unknown) => this.note('broadcast', r, t, d);
   endRoom = (r: string) => this.note('endRoom', r);
-  startRecording = async (r: string, page: string) => {
-    await this.note('startRecording', r, page);
+  startRecording = async (r: string, page: string, shape: string) => {
+    await this.note('startRecording', r, page, shape);
     if (this.failRecording) throw new Error('no capacity');
     return 'rec' + ++this.n;
   };
