@@ -22,7 +22,6 @@ import live.hms.video.sdk.models.HMSRoom
 import live.hms.video.sdk.models.enums.HMSPeerUpdate
 import live.hms.video.sdk.models.enums.HMSRoomUpdate
 import live.hms.video.sdk.models.enums.HMSTrackUpdate
-import live.hms.video.sdk.models.role.HMSRole
 import live.hms.video.sdk.models.trackchangerequest.HMSChangeTrackStateRequest
 import live.hms.video.sdk.models.HMSRoleChangeRequest
 
@@ -50,6 +49,7 @@ class ScreenShare(private val app: Application, private val tell: (type: String,
             override fun onError(error: HMSException) {
                 if (error.isTerminal) fail(s, error)
             }
+            override fun onChangeTrackStateRequest(details: HMSChangeTrackStateRequest) {}
             override fun onMessageReceived(message: HMSMessage) {}
             override fun onPeerUpdate(type: HMSPeerUpdate, peer: HMSPeer) {}
             override fun onRoleChangeRequest(request: HMSRoleChangeRequest) {}
