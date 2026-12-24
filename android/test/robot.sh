@@ -6,6 +6,7 @@ node android/test/page.mjs > /dev/null 2>&1 &
 trap "kill $!" EXIT
 sleep 2
 adb install -g app-test.apk || exit 1
+adb reverse tcp:8080 tcp:8080
 adb logcat -c
 adb shell am start -W -n com.motiondojo.meet/.MainActivity
 tap() { # text on the screen

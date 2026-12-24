@@ -18,7 +18,7 @@ jobs:
       - run: gradle -p android assembleRelease --no-daemon && cp android/app/build/outputs/apk/release/app-release.apk DojoMeet.apk
       - uses: actions/upload-artifact@v7
         with: { path: DojoMeet.apk, archive: false } # the app itself, not a zip: easier on a phone
-      - run: gradle -p android assembleRelease --no-daemon -PmeetUrl=http://10.0.2.2:8080 -Pabis=x86_64 && cp android/app/build/outputs/apk/release/app-release.apk app-test.apk
+      - run: gradle -p android assembleRelease --no-daemon -PmeetUrl=http://localhost:8080 -Pabis=x86_64 && cp android/app/build/outputs/apk/release/app-release.apk app-test.apk
       - run: echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules && sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
       - uses: reactivecircus/android-emulator-runner@v2
         with: { api-level: 34, target: google_apis, arch: x86_64, emulator-options: '-no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-front emulated -camera-back emulated', script: bash android/test/robot.sh }

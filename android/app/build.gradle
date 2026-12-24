@@ -11,7 +11,7 @@ android {
         targetSdk 34
         versionCode run
         versionName "1.0.${run}"
-        // The robot test points this at a page of its own: -PmeetUrl=http://10.0.2.2:8080
+        // The robot test points this at a page of its own: -PmeetUrl=http://localhost:8080
         buildConfigField 'String', 'MEET_URL', "\"${project.findProperty('meetUrl') ?: 'https://meet.joinmotiondojo.com'}\""
         manifestPlaceholders = [plainHttp: project.hasProperty('meetUrl').toString()]
         ndk { abiFilters.addAll((project.findProperty('abis') ?: 'arm64-v8a,armeabi-v7a').toString().split(',')) }
