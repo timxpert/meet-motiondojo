@@ -49,8 +49,8 @@ export function template(name: string) {
     audio: { bitRate: 32, codec: 'opus' },
     // Students' cameras are small tiles; the teacher's can fill the stage
     video: host ? { bitRate: 850, codec: 'vp8', frameRate: 25, width: 1280, height: 720 } : { bitRate: 200, codec: 'vp8', frameRate: 15, width: 320, height: 240 },
-    // Sharp text and timelines matter more than smooth motion, but animation demos need more than a slideshow
-    screen: { bitRate: 2000, codec: 'vp8', frameRate: 20, width: 1920, height: 1080 },
+    // 10 is the most 100ms accepts for a screen, whatever its docs say
+    screen: { bitRate: 2000, codec: 'vp8', frameRate: 10, width: 1920, height: 1080 },
     ...(host && {
       simulcast: { video: { layers: [{ rid: 'f', scaleResolutionDownBy: 1, maxBitrate: 850, maxFramerate: 25 }, { rid: 'h', scaleResolutionDownBy: 2, maxBitrate: 300, maxFramerate: 25 }, { rid: 'q', scaleResolutionDownBy: 4, maxBitrate: 100, maxFramerate: 15 }] } },
     }),
@@ -81,6 +81,12 @@ export function template(name: string) {
   };
 }
 
+/** The same roles and permissions, leaving quality to 100ms's defaults */
+export function plainTemplate(name: string) {
+  const { roles } = template(name);
+  return { name, roles: Object.fromEntries(Object.entries(roles).map(([n, r]) => [n, { name: n, publishParams: { allowed: r.publishParams.allowed }, subscribeParams: { subscribeToRoles: r.subscribeParams.subscribeToRoles }, permissions: r.permissions }])) };
+}
+
 /** Where the template's id is remembered between starts */
 export type Notes = { get(key: string): Promise<string | null>; keep(key: string, value: string): Promise<string> };
 
@@ -92,7 +98,13 @@ async function templateId(notes: Notes): Promise<string> {
   const known = await notes.get(key);
   if (known) return known;
   // Names must be unique, and an earlier try may have stopped before its id was saved
-  const made = await call<{ id: string }>('POST', '/templates', template(`motion-dojo-meet-${mark}-${crypto.randomBytes(2).toString('hex')}`));
+  const name = () => `motion-dojo-meet-${mark}-${crypto.randomBytes(2).toString('hex')}`;
+  const made = await call<{ id: string }>('POST', '/templates', template(name())).catch(async (e) => {
+    if (!(e instanceof AppError && / 400: /.test(e.detail ?? ''))) throw e;
+    // 100ms's limits differ from its docs. A refused quality setting mustn't stop a class.
+    await notes.keep(`100ms-refused-${mark}`, e.detail!);
+    return call<{ id: string }>('POST', '/templates', plainTemplate(name()));
+  });
   return notes.keep(key, made.id);
 }
 

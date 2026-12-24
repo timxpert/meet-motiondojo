@@ -76,13 +76,34 @@ test('every template value is inside the limits 100ms documents', () => {
     within(video.width, 50, 1920, `${name} video width`);
     within(video.height, 50, 1080, `${name} video height`);
     within(screen.bitRate, 500, 100000, `${name} screen bitRate`);
-    within(screen.frameRate, 1, 30, `${name} screen frameRate`);
+    within(screen.frameRate, 1, 10, `${name} screen frameRate`); // the docs say 30; the live service refuses more than 10
     within(screen.width, 480, 1920, `${name} screen width`);
     within(screen.height, 270, 1080, `${name} screen height`);
     if (simulcast) assert.ok(simulcast.video.layers.length >= 1 && simulcast.video.layers.length <= 3); // layers are required when simulcast is given
     // These three are ON unless we say otherwise, which would let students record the class
     for (const p of ['browserRecording', 'rtmpStreaming', 'hlsStreaming']) assert.equal(r.permissions[p], false, `${name} ${p}`);
   }
+});
+
+test('if 100ms refuses our quality settings, the class still starts with its defaults', async () => {
+  const good = process.env.HMS_API_URL;
+  const tried: any[] = []; // eslint-disable-line
+  process.env.HMS_API_URL = await serve((q, b, res) => {
+    const body = JSON.parse(b.toString());
+    if (q.url !== '/templates') return void res.writeHead(200).end(JSON.stringify({ id: 'room' }));
+    tried.push(body);
+    const picky = Boolean(body.roles.host.publishParams.screen);
+    res.writeHead(picky ? 400 : 200).end(JSON.stringify(picky ? { code: 400, message: 'Invalid body param' } : { id: 'plain' }));
+  });
+  const notes = new Map<string, string>();
+  const p = hundredms({ get: async (k) => notes.get(k) ?? null, keep: async (k, x) => (notes.set(k, x), x) });
+  assert.equal(await p.createRoom('c', 'Class'), 'room');
+  assert.equal(tried.length, 2);
+  assert.deepEqual(tried[1].roles['student-mic'].publishParams, { allowed: ['audio'] });
+  assert.equal(tried[1].roles['student-mic'].permissions.browserRecording, false);
+  assert.equal(tried[1].roles.host.permissions.mute, true);
+  assert.ok([...notes.values()].some((x) => x.includes('Invalid body param'))); // what was refused is kept, to fix later
+  process.env.HMS_API_URL = good;
 });
 
 test('refused keys are told apart from an outage', async () => {
