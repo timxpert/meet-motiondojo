@@ -26,6 +26,7 @@ const ERRORS = {
   cant_retry: [409, 'There’s no file to retry for this recording.'],
   setup: [503, 'This part of Meet isn’t set up yet. An admin needs to add its keys.'],
   video_down: [502, 'The video service didn’t answer. Try again in a moment.'],
+  video_keys: [502, 'The video service refused Meet’s keys. An admin needs to check HMS_ACCESS_KEY and HMS_APP_SECRET in Vercel.'],
   wrong_login: [401, 'That email and member ID don’t match. Check both, or ask the community manager for your ID.'],
   suspended: [403, 'This account has been suspended. Contact Motion Dojo if you think this is a mistake.'],
   no_profile: [403, 'Set up your profile in Motion Dojo Connect first, then come back here.'],

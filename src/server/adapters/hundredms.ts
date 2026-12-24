@@ -11,7 +11,7 @@ export const WEBHOOK_HEADER = 'x-meet-webhook';
 const b64 = (v: unknown) => Buffer.from(JSON.stringify(v)).toString('base64url');
 function jwt(claims: Record<string, unknown>, ttl: number) {
   const now = Math.floor(Date.now() / 1000);
-  const body = `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ access_key: need('HMS_ACCESS_KEY'), version: 2, jti: crypto.randomUUID(), iat: now, nbf: now, exp: now + ttl, ...claims })}`;
+  const body = `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ access_key: need('HMS_ACCESS_KEY'), version: 2, jti: crypto.randomUUID(), iat: now - 30, nbf: now - 30, exp: now + ttl, ...claims })}`;
   return `${body}.${crypto.createHmac('sha256', need('HMS_APP_SECRET')).update(body).digest('base64url')}`;
 }
 
@@ -29,7 +29,7 @@ async function call<T>(method: 'GET' | 'POST', path: string, body?: unknown): Pr
     throw new AppError('video_down', `${path}: ${(e as Error).message}`);
   }
   const text = await res.text();
-  if (!res.ok) throw new AppError('video_down', `${method} ${path} ${res.status}: ${text.slice(0, 300)}`);
+  if (!res.ok) throw new AppError(res.status === 401 || res.status === 403 ? 'video_keys' : 'video_down', `${method} ${path} ${res.status}: ${text.slice(0, 300)}`);
   return (text ? JSON.parse(text) : {}) as T;
 }
 
@@ -51,23 +51,24 @@ export function template(name: string) {
     video: host ? { bitRate: 850, codec: 'vp8', frameRate: 25, width: 1280, height: 720 } : { bitRate: 200, codec: 'vp8', frameRate: 15, width: 320, height: 240 },
     // Sharp text and timelines matter more than smooth motion, but animation demos need more than a slideshow
     screen: { bitRate: 2000, codec: 'vp8', frameRate: 20, width: 1920, height: 1080 },
-    simulcast: host
-      ? { video: { layers: [{ rid: 'f', scaleResolutionDownBy: 1, maxBitrate: 850, maxFramerate: 25 }, { rid: 'h', scaleResolutionDownBy: 2, maxBitrate: 300, maxFramerate: 25 }, { rid: 'q', scaleResolutionDownBy: 4, maxBitrate: 100, maxFramerate: 15 }] }, screen: {} }
-      : { video: {}, screen: {} },
+    ...(host && {
+      simulcast: { video: { layers: [{ rid: 'f', scaleResolutionDownBy: 1, maxBitrate: 850, maxFramerate: 25 }, { rid: 'h', scaleResolutionDownBy: 2, maxBitrate: 300, maxFramerate: 25 }, { rid: 'q', scaleResolutionDownBy: 4, maxBitrate: 100, maxFramerate: 15 }] } },
+    }),
   });
   const subscribe = {
     subscribeToRoles: everyone,
     maxSubsBitRate: 3200,
     subscribeDegradation: { packetLossThreshold: 25, degradeGracePeriodSeconds: 1, recoverGracePeriodSeconds: 4 },
   };
-  const none = { endRoom: false, removeOthers: false, mute: false, unmute: false, changeRole: false, sendRoomState: false, pollRead: false, pollWrite: false };
+  // 100ms allows the last three unless told not to
+  const none = { endRoom: false, removeOthers: false, mute: false, unmute: false, changeRole: false, sendRoomState: false, pollRead: false, pollWrite: false, browserRecording: false, rtmpStreaming: false, hlsStreaming: false };
   const role = (n: string, m: Media, host: boolean, priority: number) => ({
     name: n,
     publishParams: publish(m, host),
     subscribeParams: subscribe,
     // Ending the class and removing people go through our server, so the browser never needs those permissions
     permissions: host ? { ...none, mute: true, changeRole: true } : none,
-    priority,
+    priority, // 1 to 5, 1 matters most
     maxPeerCount: 0,
   });
   return {
@@ -75,7 +76,7 @@ export function template(name: string) {
     roles: {
       host: role('host', { mic: true, cam: true, screen: true }, true, 1),
       ...Object.fromEntries(allMemberMedia.map((m) => [memberRole(m), role(memberRole(m), m, false, 5)])),
-      recorder: role('recorder', { mic: false, cam: false, screen: false }, false, 10),
+      recorder: role('recorder', { mic: false, cam: false, screen: false }, false, 5),
     },
   };
 }

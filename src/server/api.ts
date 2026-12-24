@@ -19,6 +19,13 @@ export function fail(e: unknown): Response {
   return Response.json({ error: err.code, message: err.message }, { status: err.status });
 }
 
+/** Problems on our side also go in the admin's activity list (Admin, Analytics), so they can be read without server logs */
+async function note(e: unknown) {
+  if (e instanceof AppError && (e.status < 500 || !e.detail)) return;
+  const detail = e instanceof AppError ? `${e.code}: ${e.detail}` : `unknown: ${(e as Error)?.message}`;
+  await rpc('meet_log', { actor: null, action: 'Problem', detail }).catch(() => {});
+}
+
 /* Every API route is made here, so none can forget a check: same-site
    requests only, a limit per person, JSON in and out, errors as messages. */
 function route<P, W>(name: string, max: Limit, who: (req: Request) => Promise<{ key: string; who: W }>, fn: (a: { req: Request; body: Raw; params: P; who: W }) => Promise<unknown>) {
@@ -35,6 +42,7 @@ function route<P, W>(name: string, max: Limit, who: (req: Request) => Promise<{ 
       const out = await fn({ req, body, params: await ctx.params, who: caller.who });
       return out instanceof Response ? out : Response.json(out ?? { ok: true }, { headers: { 'Cache-Control': 'no-store' } });
     } catch (e) {
+      await note(e);
       return fail(e);
     }
   };

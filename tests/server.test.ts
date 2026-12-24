@@ -259,6 +259,17 @@ test('when the recorder will not start, the class carries on and it is tried aga
   assert.equal(await sql(`select status from meet_recordings where id = '${rid}'`), 'processing');
 });
 
+test('when the video service refuses, the admin can read why', async () => {
+  const c = await schedule();
+  const real = video.createRoom;
+  const { AppError } = await import('../src/server/errors');
+  video.createRoom = async () => { throw new AppError('video_down', 'POST /templates 400: priority must be 1 to 5'); };
+  const r = await tell(teacher, c.id, { type: 'start' });
+  video.createRoom = real;
+  assert.deepEqual([r.status, r.json.error, JSON.stringify(r.json).includes('priority')], [502, 'video_down', false]);
+  assert.equal(await sql(`select detail from meet_activity where action = 'Problem' order by id desc limit 1`), 'video_down: POST /templates 400: priority must be 1 to 5');
+});
+
 test('thumbnails must be small JPEGs from the class’s instructor', async () => {
   const c = await schedule();
   const jpg = new Uint8Array([0xff, 0xd8, 1, 2, 3]);

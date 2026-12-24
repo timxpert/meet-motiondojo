@@ -16,6 +16,7 @@ export async function record(rid: string, classId: string, roomId: string) {
     await rpc('meet_recording_accepted', { rid, provider: await deps.video.startRecording(roomId, page) });
   } catch (e) {
     console.error('[meet] recording:', (e as AppError).detail || (e as Error).message);
+    await rpc('meet_log', { actor: null, action: 'Problem', detail: `recording: ${(e as AppError).detail || (e as Error).message}` });
     await rpc('meet_recording_fail', { rid, reason: 'The recorder couldn’t start.' });
   }
 }

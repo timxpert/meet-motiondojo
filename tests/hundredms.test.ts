@@ -45,7 +45,7 @@ test('the 100ms template is made once, by itself', async () => {
 test('join tokens carry the role the server chose', () => {
   const c = claims(v.joinToken('R', 'person', { kind: 'member', media: { mic: true, cam: false, screen: false } }));
   assert.deepEqual([c.type, c.version, c.access_key, c.room_id, c.user_id, c.role], ['app', 2, 'key', 'R', 'person', 'student-mic']);
-  assert.ok(c.exp - c.iat <= 3600);
+  assert.ok(c.exp - Date.now() / 1000 <= 3600);
 });
 
 test('the template: every role we hand out exists, and only the host can mute or change roles', () => {
@@ -58,6 +58,39 @@ test('the template: every role we hand out exists, and only the host can mute or
   assert.deepEqual(t.recorder.publishParams.allowed, []);
   assert.ok(t.recorder.subscribeParams.subscribeToRoles.includes('host') && !t.host.subscribeParams.subscribeToRoles.includes('recorder'));
   assert.deepEqual([t.host.permissions.mute, t.host.permissions.changeRole, t.host.permissions.endRoom], [true, true, false]);
+});
+
+test('every template value is inside the limits 100ms documents', () => {
+  // docs/server-side/v2/api-reference/policy/create-template-via-api
+  type Track = { bitRate: number; frameRate: number; width: number; height: number };
+  type Layer = { rid: string; scaleResolutionDownBy: number; maxBitrate: number; maxFramerate: number };
+  type R = { priority: number; permissions: Record<string, boolean>; publishParams: { audio: { bitRate: number }; video: Track; screen: Track; simulcast?: { video: { layers: Layer[] } } } };
+  const roles = template('x').roles as unknown as Record<string, R>;
+  const within = (n: number, a: number, b: number, what: string) => assert.ok(Number.isInteger(n) && n >= a && n <= b, `${what} is ${n}, allowed ${a} to ${b}`);
+  for (const [name, r] of Object.entries(roles)) {
+    const { audio, video, screen, simulcast } = r.publishParams;
+    within(r.priority, 1, 5, `${name} priority`);
+    within(audio.bitRate, 16, 128, `${name} audio bitRate`);
+    within(video.bitRate, 30, 2000, `${name} video bitRate`);
+    within(video.frameRate, 1, 30, `${name} video frameRate`);
+    within(video.width, 50, 1920, `${name} video width`);
+    within(video.height, 50, 1080, `${name} video height`);
+    within(screen.bitRate, 500, 100000, `${name} screen bitRate`);
+    within(screen.frameRate, 1, 30, `${name} screen frameRate`);
+    within(screen.width, 480, 1920, `${name} screen width`);
+    within(screen.height, 270, 1080, `${name} screen height`);
+    if (simulcast) assert.ok(simulcast.video.layers.length >= 1 && simulcast.video.layers.length <= 3); // layers are required when simulcast is given
+    // These three are ON unless we say otherwise, which would let students record the class
+    for (const p of ['browserRecording', 'rtmpStreaming', 'hlsStreaming']) assert.equal(r.permissions[p], false, `${name} ${p}`);
+  }
+});
+
+test('refused keys are told apart from an outage', async () => {
+  const good = process.env.HMS_API_URL;
+  process.env.HMS_API_URL = await serve((_q, _b, res) => void res.writeHead(401).end(JSON.stringify({ code: 401, message: 'Token validation error' })));
+  await assert.rejects(v.endRoom('R'), { code: 'video_keys' });
+  process.env.HMS_API_URL = good;
+  await assert.rejects(v.recordingState('NOPE'), { code: 'video_down' });
 });
 
 test('ending a room locks it; recording uses our page', async () => {
