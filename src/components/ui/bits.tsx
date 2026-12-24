@@ -10,7 +10,7 @@ export function Avatar({ name, src, className }: { name: string; src?: string | 
     <span aria-hidden className={cn('relative grid size-10 shrink-0 place-items-center overflow-hidden rounded-full bg-line text-sm font-semibold text-ink', className)}>
       {initials}
       {/* eslint-disable-next-line @next/next/no-img-element -- photos live in Connect's storage */}
-      {src && <img src={src} alt="" className="absolute inset-0 size-full object-cover" />}
+      {src && <img src={src} alt="" loading="lazy" decoding="async" fetchPriority="low" className="absolute inset-0 size-full object-cover" />}
     </span>
   );
 }

@@ -72,6 +72,16 @@ return jsonb_build_object('state', state, 'class', public.meet_card(c), 'partici
 'spentS', coalesce((select seconds from public.meet_attended a where a.participant_id = p.id), 0),
 'roomId', case when state = 'in' then c.room_id end);
 end $$;
+create or replace function public.meet_my_peers(actor uuid, guest uuid, ref text) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare c public.meet_classes; p public.meet_participants;
+begin
+select * into c from public.meet_classes where id::text = ref or slug = ref;
+if not found then raise exception 'not_found'; end if;
+p := public.meet_whoami(actor, guest, c.id);
+return jsonb_build_object('roomId', c.room_id, 'peers',
+(select coalesce(jsonb_agg(a.peer_id), '[]') from public.meet_attendance a where a.participant_id = p.id and a.left_at is null));
+end $$;
 create or replace function public.meet_set_room(cid uuid, room text) returns void
 language sql security definer set search_path = public as $$
 update public.meet_classes set room_id = room where id = cid and room_id is null
@@ -232,16 +242,6 @@ if found then
 select c.title into t from public.meet_classes c join public.meet_recordings r on r.class_id = c.id where r.id = rid;
 perform public.meet_log(null, 'Recording failed', t || ': ' || reason);
 end if;
-end $$;
-create or replace function public.meet_recording_finished(rid uuid, url text, seconds int, bytes bigint, began timestamptz, stopped timestamptz) returns void
-language plpgsql security definer set search_path = public as $$
-begin
-update public.meet_recordings set status = 'processing', duration_s = seconds, started_at = coalesce(began, started_at), ended_at = coalesce(stopped, now()), error = null
-where id = rid and status in ('requested', 'recording', 'failed');
-if not found then return; end if;
-insert into public.meet_recording_jobs (recording_id, source_url, total_bytes) values (rid, url, bytes)
-on conflict (recording_id) do update set source_url = excluded.source_url, total_bytes = excluded.total_bytes,
-attempts = 0, locked_until = null, done_at = null, last_error = null;
 end $$;
 do $$
 declare t text;

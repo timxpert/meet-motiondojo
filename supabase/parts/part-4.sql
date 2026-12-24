@@ -1,4 +1,14 @@
 -- Motion Dojo Meet, part 4 of 5
+create or replace function public.meet_recording_finished(rid uuid, url text, seconds int, bytes bigint, began timestamptz, stopped timestamptz) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+update public.meet_recordings set status = 'processing', duration_s = seconds, started_at = coalesce(began, started_at), ended_at = coalesce(stopped, now()), error = null
+where id = rid and status in ('requested', 'recording', 'failed');
+if not found then return; end if;
+insert into public.meet_recording_jobs (recording_id, source_url, total_bytes) values (rid, url, bytes)
+on conflict (recording_id) do update set source_url = excluded.source_url, total_bytes = excluded.total_bytes,
+attempts = 0, locked_until = null, done_at = null, last_error = null;
+end $$;
 create or replace function public.meet_copy_claim(seconds int) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare j public.meet_recording_jobs; cid uuid;
@@ -194,17 +204,6 @@ select s.class_id, s.participant_id, p.user_id, p.name, p.kind, s.first_in, case
 from spans s join public.meet_participants p on p.id = s.participant_id;
 revoke all on public.meet_attended from anon, authenticated;
 grant select on public.meet_attended to service_role;
-create or replace function public.meet_attendance_report(actor uuid, cid uuid) returns jsonb
-language plpgsql stable security definer set search_path = public, auth as $$
-declare c public.meet_classes := public.meet_manage(actor, cid);
-begin
-return jsonb_build_object('class', public.meet_card(c),
-'expected', (select count(*) from public.meet_audience(cid)),
-'rows', (select coalesce(jsonb_agg(jsonb_build_object('userId', a.user_id, 'name', a.name, 'kind', a.kind,
-'studentId', (select e.student_id from public.enrolments e join auth.users u on lower(u.email) = lower(e.email) where u.id = a.user_id),
-'joinedAt', a.first_in, 'leftAt', a.last_out, 'seconds', a.seconds, 'reconnects', a.reconnects) order by a.kind <> 'host', a.name), '[]')
-from public.meet_attended a where a.class_id = cid));
-end $$;
 do $$
 declare t text;
 begin

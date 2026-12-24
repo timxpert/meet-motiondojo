@@ -5,7 +5,7 @@
 export type Media = { mic: boolean; cam: boolean; screen: boolean };
 
 /** Who someone is in the room. The server decides this; it's sealed in the join token. */
-export type Seat = { kind: 'host' } | { kind: 'member'; media: Media } | { kind: 'recorder' } | { kind: 'presenter' };
+export type Seat = { kind: 'host' } | { kind: 'member'; media: Media } | { kind: 'recorder' };
 
 /** Something that happened in a room, in the shape meet_event() takes */
 export type RoomEvent = { id: string; room: string; at: string } & (
@@ -25,6 +25,7 @@ export interface VideoProvider {
   /** The provider role a seat uses, for changing people already in the room */
   roleOf(seat: Seat): string;
   changeSeat(roomId: string, peerId: string, seat: Seat): Promise<void>;
+  /** The reason 'elsewhere' tells their screen that they joined from another device */
   removePeer(roomId: string, peerId: string, reason: string): Promise<void>;
   /** Sends to everyone in the room. Only the server can send these. */
   broadcast(roomId: string, type: string, data: unknown): Promise<void>;

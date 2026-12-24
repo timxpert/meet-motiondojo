@@ -15,7 +15,7 @@ export class FakeVideo implements VideoProvider {
   createRoom = async (id: string) => (await this.note('createRoom', id), 'room-' + id);
   joinToken = (room: string, person: string, seat: Seat) => `${room}|${person}|${this.roleOf(seat)}`;
   changeSeat = (r: string, p: string, s: Seat) => this.note('changeSeat', r, p, this.roleOf(s));
-  removePeer = (r: string, p: string) => this.note('removePeer', r, p);
+  removePeer = (r: string, p: string, why: string) => this.note('removePeer', r, p, why);
   broadcast = (r: string, t: string, d: unknown) => this.note('broadcast', r, t, d);
   endRoom = (r: string) => this.note('endRoom', r);
   startRecording = async (r: string, page: string) => {

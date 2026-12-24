@@ -58,7 +58,7 @@ Connect's limits matter here: its class cards take a YouTube link, posts take vi
 | `src/server/audio.ts` | Takes the sound out of a recording without converting it |
 | `src/server/video.ts`, `src/video/types.ts` | What Meet needs from a video service: server half and browser half |
 | `src/server/adapters/hundredms.ts`, `src/video/hundredms.ts` | The only two files that know 100ms |
-| `android/`, `src/lib/phone-app.ts` | The Android app: this site, plus sharing the phone's screen. GitHub's Android app workflow builds `DojoMeet.apk` and tries it on a virtual phone |
+| `android/`, `src/lib/phone-app.ts` | The Android app: this site, plus sharing the phone's screen and staying in class behind other apps. GitHub's Android app workflow builds `DojoMeet.apk` and tries it on a virtual phone |
 | `src/server/api.ts` | The wrapper most API routes are made with: same-site check, limits, errors (the 100ms webhook and the timer check their own secrets instead) |
 | `src/server/deliver.ts` | Phone notifications and email. Add a channel here |
 

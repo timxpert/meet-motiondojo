@@ -1,83 +1,110 @@
 package com.motiondojo.meet
 
 import android.app.Activity
-import android.app.Application
 import android.content.Context
 import android.content.Intent
-import android.media.projection.MediaProjectionConfig
+import android.graphics.Bitmap
+import android.graphics.PixelFormat
+import android.hardware.display.DisplayManager
+import android.hardware.display.VirtualDisplay
+import android.media.ImageReader
+import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
-import android.os.Build
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.Looper
+import android.util.DisplayMetrics
 import android.util.Log
-import live.hms.video.error.HMSException
-import live.hms.video.media.settings.HMSAudioTrackSettings
-import live.hms.video.media.settings.HMSTrackSettings
-import live.hms.video.media.tracks.HMSTrack
-import live.hms.video.sdk.HMSActionResultListener
-import live.hms.video.sdk.HMSSDK
-import live.hms.video.sdk.HMSUpdateListener
-import live.hms.video.sdk.models.HMSConfig
-import live.hms.video.sdk.models.HMSMessage
-import live.hms.video.sdk.models.HMSPeer
-import live.hms.video.sdk.models.HMSRoom
-import live.hms.video.sdk.models.enums.HMSPeerUpdate
-import live.hms.video.sdk.models.enums.HMSRoomUpdate
-import live.hms.video.sdk.models.enums.HMSTrackUpdate
-import live.hms.video.sdk.models.trackchangerequest.HMSChangeTrackStateRequest
-import live.hms.video.sdk.models.HMSRoleChangeRequest
+import android.view.Display
+import java.io.ByteArrayOutputStream
 
-/** Sends the phone's screen into the class, from beside the web page that's already in it */
-class ScreenShare(private val app: Application, private val tell: (type: String, why: String?) -> Unit) {
-    private var sdk: HMSSDK? = null
-    val on get() = sdk != null
+/** Takes pictures of the screen, up to 10 a second, and hands them to the page. `ended` is called when Android stops it. */
+class ScreenShare(c: Context, consent: Intent, private val page: ClassPage, private val ended: () -> Unit) {
+    private data class Size(val width: Int, val height: Int, val dpi: Int)
 
-    fun start(token: String, name: String, consent: Intent) {
-        stop()
-        val s = HMSSDK.Builder(app)
-            // The page plays the class and holds the microphone. This half must leave the phone's sound alone.
-            .setTrackSettings(HMSTrackSettings.Builder().audio(HMSAudioTrackSettings.Builder().setDisableInternalAudioManager(true).build()).build())
-            .build()
-        sdk = s
-        VoiceService.start(app)
-        s.join(HMSConfig(name, token), object : HMSUpdateListener {
-            override fun onJoin(room: HMSRoom) {
-                if (sdk !== s) return
-                s.startScreenshare(object : HMSActionResultListener {
-                    override fun onSuccess() = tell("sharing", null)
-                    override fun onError(error: HMSException) = fail(s, error)
-                }, consent)
+    private val display = c.getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY)
+    private val projection: MediaProjection = c.getSystemService(MediaProjectionManager::class.java).getMediaProjection(Activity.RESULT_OK, consent)!!
+    private val thread = HandlerThread("screen").apply { start() }
+    private val work = Handler(thread.looper)
+    private var size = measure()
+    private var reader = readerFor(size)
+    private var copy: VirtualDisplay? = null
+    private var sentAt = 0L
+    @Volatile
+    private var stopped = false
+    private val look = Runnable { take() }
+
+    init {
+        // Android 14 refuses to start without someone listening for the end
+        projection.registerCallback(object : MediaProjection.Callback() {
+            override fun onStop() {
+                if (!stopped) ended()
             }
-            override fun onError(error: HMSException) {
-                if (error.isTerminal) fail(s, error)
-            }
-            override fun onChangeTrackStateRequest(details: HMSChangeTrackStateRequest) {}
-            override fun onMessageReceived(message: HMSMessage) {}
-            override fun onPeerUpdate(type: HMSPeerUpdate, peer: HMSPeer) {}
-            override fun onRoleChangeRequest(request: HMSRoleChangeRequest) {}
-            override fun onRoomUpdate(type: HMSRoomUpdate, hmsRoom: HMSRoom) {}
-            override fun onTrackUpdate(type: HMSTrackUpdate, track: HMSTrack, peer: HMSPeer) {}
-        })
+        }, Handler(Looper.getMainLooper()))
+        try {
+            copy = projection.createVirtualDisplay("Dojo Meet", size.width, size.height, size.dpi, DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, reader.surface, null, null)
+        } catch (e: Exception) {
+            stop()
+            throw e
+        }
+        work.post(look)
     }
 
-    private fun fail(s: HMSSDK, e: HMSException) {
-        Log.e("Meet", "screen share: ${e.code} ${e.message} ${e.description}")
-        if (sdk !== s) return
-        stop()
-        tell("failed", "${e.code} ${e.message}")
+    private fun take() {
+        if (stopped) return
+        val began = System.currentTimeMillis()
+        try {
+            fitScreen()
+            // If the page never answers (it was reloading), try again after a moment
+            if (page.hungry || began - sentAt > 3000) reader.acquireLatestImage()?.use { image ->
+                val p = image.planes[0]
+                val row = Bitmap.createBitmap(p.rowStride / p.pixelStride, image.height, Bitmap.Config.ARGB_8888)
+                row.copyPixelsFromBuffer(p.buffer)
+                val picture = if (row.width == image.width) row else Bitmap.createBitmap(row, 0, 0, image.width, image.height)
+                val out = ByteArrayOutputStream(200_000)
+                picture.compress(Bitmap.CompressFormat.JPEG, 80, out)
+                picture.recycle()
+                row.recycle()
+                sentAt = began
+                page.show(out.toByteArray())
+            }
+        } catch (e: Exception) {
+            Log.e("Meet", "screen picture", e) // the next one may be fine
+        }
+        if (!stopped) work.postDelayed(look, (100 - (System.currentTimeMillis() - began)).coerceAtLeast(10))
     }
+
+    /** The phone was turned on its side, or back */
+    private fun fitScreen() {
+        val s = measure()
+        if (s == size) return
+        size = s
+        val old = reader
+        reader = readerFor(s)
+        copy?.resize(s.width, s.height, s.dpi)
+        copy?.surface = reader.surface
+        old.close()
+    }
+
+    /** 720 on the short side: sharp enough to read menus, light enough for mobile data */
+    @Suppress("DEPRECATION")
+    private fun measure(): Size {
+        val m = DisplayMetrics()
+        display.getRealMetrics(m)
+        val scale = (720f / minOf(m.widthPixels, m.heightPixels)).coerceAtMost(1f)
+        fun even(n: Int) = (n * scale).toInt() / 2 * 2
+        return Size(even(m.widthPixels), even(m.heightPixels), (m.densityDpi * scale).toInt())
+    }
+    private fun readerFor(s: Size) = ImageReader.newInstance(s.width, s.height, PixelFormat.RGBA_8888, 2)
 
     fun stop() {
-        val s = sdk ?: return
-        sdk = null
-        s.leave(null)
-        VoiceService.stop(app)
-    }
-
-    companion object {
-        /** Android's "share your screen?" question */
-        fun question(a: Activity): Intent {
-            val m = a.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-            // Newer phones offer one app only, which would freeze as soon as the teacher switches to another
-            return if (Build.VERSION.SDK_INT >= 34) m.createScreenCaptureIntent(MediaProjectionConfig.createConfigForDefaultDisplay()) else m.createScreenCaptureIntent()
+        if (stopped) return
+        stopped = true
+        work.post {
+            copy?.release()
+            reader.close()
+            projection.stop()
+            thread.quitSafely()
         }
     }
 }

@@ -1,5 +1,5 @@
 import { HMSNotificationTypes, HMSReactiveStore, HMSRoomState, selectLocalPeerRole, selectPeers, selectRecordingState, selectRoomState, selectSpeakers, selectTracksMap } from '@100mslive/hms-video-store';
-import { withPhoneScreens } from './presenter';
+import { onePerPerson } from './people';
 import type { LiveRoom, Peer, RoomMessage, RoomState } from './types';
 
 const idle: RoomState = { status: 'idle', peers: [], can: { mic: false, cam: false, screen: false }, recording: false, soundBlocked: false };
@@ -11,7 +11,7 @@ export function createRoom(): LiveRoom {
   const listeners = new Set<() => void>();
   let message: (m: RoomMessage) => void = () => {};
   let problem: (t: string) => void = () => {};
-  let ending: 'ended' | 'removed' | 'lost' | null = null;
+  let ending: 'ended' | 'removed' | 'elsewhere' | 'lost' | null = null;
   let joined = false;
   let leaving = false;
   let soundBlocked = false;
@@ -25,9 +25,10 @@ export function createRoom(): LiveRoom {
     const allowed = store.getState(selectLocalPeerRole)?.publishParams?.allowed ?? [];
     const rec = store.getState(selectRecordingState);
     const on = (id?: string) => Boolean(id && tracks[id]?.enabled);
-    const peers = withPhoneScreens(store.getState(selectPeers).map((p): Peer => ({
+    const peers = onePerPerson(store.getState(selectPeers).map((p): Peer => ({
       id: p.id,
       person: p.customerUserId ?? '',
+      since: p.joinedAt ? +new Date(p.joinedAt) : 0,
       name: p.name,
       host: p.roleName === 'host',
       me: p.isLocal,
@@ -79,7 +80,7 @@ export function createRoom(): LiveRoom {
         ending = 'ended';
         return changed();
       case HMSNotificationTypes.REMOVED_FROM_ROOM:
-        ending = n.data.roomEnded ? 'ended' : 'removed';
+        ending = n.data.roomEnded ? 'ended' : n.data.reason === 'elsewhere' ? 'elsewhere' : 'removed';
         return changed();
       case HMSNotificationTypes.ERROR: {
         const e = n.data;

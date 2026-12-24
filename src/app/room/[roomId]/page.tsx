@@ -22,5 +22,10 @@ export default async function Room({ params, searchParams }: { params: Promise<{
     if (e instanceof AppError && ['not_found', 'bad_invite'].includes(e.code)) notFound();
     throw e;
   }
-  return <Classroom slug={entry.class.slug} initial={entry} guestsAllowed={guests} startNow={(await query(searchParams)).get('start') === '1'} />;
+  return (
+    <>
+      <link rel="preconnect" href="https://prod-init.100ms.live" crossOrigin="anonymous" />{/* the first address joining talks to */}
+      <Classroom slug={entry.class.slug} initial={entry} guestsAllowed={guests} startNow={(await query(searchParams)).get('start') === '1'} />
+    </>
+  );
 }

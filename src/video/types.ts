@@ -7,6 +7,8 @@ export type Peer = {
   id: string;
   /** The participant id the server put in the join token, or 'recorder' */
   person: string;
+  /** When this connection joined, in ms */
+  since: number;
   name: string;
   /** Their photo in Connect. Added by useFaces: the video service doesn't know it. */
   photo?: string | null;
@@ -21,8 +23,8 @@ export type Peer = {
 };
 
 export type RoomState = {
-  /** 'lost': the connection couldn't be repaired; ask for a new token and join again */
-  status: 'idle' | 'connecting' | 'in' | 'reconnecting' | 'ended' | 'removed' | 'lost';
+  /** 'elsewhere': the same person joined from another device or window. 'lost': the connection couldn't be repaired; ask for a new token and join again */
+  status: 'idle' | 'connecting' | 'in' | 'reconnecting' | 'ended' | 'removed' | 'elsewhere' | 'lost';
   peers: Peer[];
   /** What this person may turn on. The room enforces it too. */
   can: Media;

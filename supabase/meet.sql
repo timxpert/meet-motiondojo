@@ -719,6 +719,18 @@ begin
     'roomId', case when state = 'in' then c.room_id end);
 end $$;
 
+-- Someone's own open connections to a class
+create or replace function public.meet_my_peers(actor uuid, guest uuid, ref text) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare c public.meet_classes; p public.meet_participants;
+begin
+  select * into c from public.meet_classes where id::text = ref or slug = ref;
+  if not found then raise exception 'not_found'; end if;
+  p := public.meet_whoami(actor, guest, c.id);
+  return jsonb_build_object('roomId', c.room_id, 'peers',
+    (select coalesce(jsonb_agg(a.peer_id), '[]') from public.meet_attendance a where a.participant_id = p.id and a.left_at is null));
+end $$;
+
 create or replace function public.meet_set_room(cid uuid, room text) returns void
 language sql security definer set search_path = public as $$
   update public.meet_classes set room_id = room where id = cid and room_id is null

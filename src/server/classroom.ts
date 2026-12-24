@@ -19,11 +19,10 @@ export async function enter(who: Who, ref: string): Promise<Entry> {
   return { ...k, token: deps.video.joinToken(roomId, k.participant, k.kind === 'host' ? { kind: 'host' } : { kind: 'member', media: k.media }) };
 }
 
-/** For the phone app, which sends the screen from beside its owner. See src/video/presenter.ts. */
-export async function screenPass(who: Who, id: string) {
-  const k = await rpc<Knock>('meet_knock', { ...who, ref: id });
-  if (k.state !== 'in' || !k.roomId || k.kind !== 'host') throw new AppError('not_allowed');
-  return { token: deps.video.joinToken(k.roomId, `screen:${k.participant}`, { kind: 'presenter' }), name: k.name };
+/** Once `here` is in the room, anything else this person left there is closed: a crashed app, or a class still open on another device */
+export async function leaveElsewhere(who: Who, ref: string, here: string) {
+  const { roomId, peers } = await rpc<{ roomId: string; peers: string[] }>('meet_my_peers', { ...who, ref });
+  await Promise.all(peers.filter((p) => p !== here).map((p) => deps.video.removePeer(roomId, p, 'elsewhere')));
 }
 
 async function start(actor: string, id: string) {
