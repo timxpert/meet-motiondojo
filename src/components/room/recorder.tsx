@@ -18,6 +18,9 @@ export function Recorder({ classId, sealed }: { classId: string; sealed: string 
   useEffect(() => {
     if (started.current) return;
     started.current = true;
+    // Faces are asked for at the size of their tile. An upright recording is drawn at twice its size (below), which that
+    // sum doesn't know, and this recorder has the connection for the best there is.
+    Object.defineProperty(window, 'devicePixelRatio', { value: 2, configurable: true });
     const r = createRoom();
     setRoom(r);
     void api<{ title: string; token: string }>('recorder', 'POST', { classId, key: sealed }).then((s) => {

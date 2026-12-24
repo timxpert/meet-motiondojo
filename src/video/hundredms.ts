@@ -1,6 +1,7 @@
 import { HMSNotificationTypes, HMSReactiveStore, HMSRoomState, selectConnectionQualityByPeerID, selectLocalPeer, selectLocalPeerRole, selectPeers, selectRecordingState, selectRoomState, selectSpeakers, selectTracksMap } from '@100mslive/hms-video-store';
 import { onePerPerson } from './people';
 import { soundWatch } from './sound';
+import { cameraSizes } from './uplink';
 import type { LiveRoom, Peer, RoomMessage, RoomState } from './types';
 
 const idle: RoomState = { status: 'idle', peers: [], can: { mic: false, cam: false, screen: false }, recording: false, soundBlocked: false };
@@ -102,6 +103,15 @@ export function createRoom(): LiveRoom {
     return mine?.auxiliaryTracks.find((id) => t[id]?.type === 'video' && t[id]?.source === 'screen');
   };
 
+  /** Leaves room for a shared screen (see uplink.ts) */
+  const shareUplink = async () => {
+    const id = store.getState(selectLocalPeer)?.videoTrack;
+    const sender = id ? (actions.getTrackById(id) as { transceiver?: RTCRtpTransceiver } | undefined)?.transceiver?.sender : undefined;
+    const p = sender?.getParameters();
+    const sizes = p?.encodings && cameraSizes(p.encodings, Boolean(screenTrack()));
+    if (sizes) await sender!.setParameters({ ...p!, encodings: sizes }).catch(() => {});
+  };
+
   const listen = soundWatch({
     // Off and on again makes 100ms ask Android for the microphone afresh
     restartMic: () => void actions.setLocalAudioEnabled(false).then(() => actions.setLocalAudioEnabled(true)).catch(() => {}),
@@ -110,6 +120,7 @@ export function createRoom(): LiveRoom {
   setInterval(() => {
     const me = store.getState(selectLocalPeer);
     if (!joined || !me) return;
+    void shareUplink(); // a camera turned on during sharing too
     const id = me.audioTrack;
     const track = id && store.getState(selectTracksMap)[id]?.enabled ? actions.getNativeTrackById(id) : undefined;
     const quality = store.getState(selectConnectionQualityByPeerID(me.id))?.downlinkQuality ?? 5;
@@ -157,6 +168,7 @@ export function createRoom(): LiveRoom {
       const track = id && actions.getNativeTrackById(id);
       // When the connection is weak, drop frames before sharpness: menus and timelines must stay readable
       if (track) track.contentHint = 'detail';
+      void shareUplink();
     },
     flipCamera: () => actions.switchCamera(),
     raiseHand: (up) => (up ? actions.raiseLocalPeerHand() : actions.lowerLocalPeerHand()),

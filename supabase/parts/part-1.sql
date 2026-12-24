@@ -99,7 +99,7 @@ create index if not exists meet_attendance_when on public.meet_attendance (joine
 create table if not exists public.meet_recordings (
 id           uuid primary key default gen_random_uuid(),
 class_id     uuid not null references public.meet_classes (id) on delete cascade,
-status       text not null default 'requested' check (status in ('requested', 'recording', 'processing', 'ready', 'failed')),
+status       text not null default 'requested' check (status in ('requested', 'recording', 'processing', 'ready', 'failed', 'deleted')),
 provider_id  text unique,                             -- the provider's recording job
 storage_key  text,
 size_bytes   bigint,
@@ -111,6 +111,8 @@ ended_at     timestamptz,
 ready_at     timestamptz,
 check (status <> 'ready' or (storage_key is not null and size_bytes > 0))
 );
+alter table public.meet_recordings drop constraint if exists meet_recordings_status_check;
+alter table public.meet_recordings add constraint meet_recordings_status_check check (status in ('requested', 'recording', 'processing', 'ready', 'failed', 'deleted'));
 alter table public.meet_recordings add column if not exists audio_status text not null default 'none' check (audio_status in ('none', 'making', 'ready', 'failed'));
 alter table public.meet_recordings add column if not exists audio_key    text;
 alter table public.meet_recordings add column if not exists audio_bytes  bigint;

@@ -39,7 +39,19 @@ function film(): Film {
   };
 }
 
-let now: { film: Film; last: ImageBitmap; again: ReturnType<typeof setInterval>; shown: boolean } | null = null;
+let now: { film: Film; last: ImageBitmap; again: ReturnType<typeof setTimeout>; shown: boolean } | null = null;
+/** Android only sends a picture when something moves, and the video call may skip any one picture. When that's the
+ *  last of a movement, the class is left looking at an old screen. So each is shown again at once, a few times,
+ *  and then every second for people who join later. */
+export const showAgainAfter = (times: number) => (times < 3 ? 110 : 1000);
+function repeat(times = 0) {
+  if (!now) return;
+  clearTimeout(now.again);
+  now.again = setTimeout(() => {
+    now?.film.show(now.last);
+    repeat(times + 1);
+  }, showAgainAfter(times));
+}
 let answer: ((m: FromApp) => void) | null = null;
 const watchers = new Set<() => void>();
 const changed = () => watchers.forEach((f) => f());
@@ -60,6 +72,7 @@ async function picture(data: ArrayBuffer) {
     now.film.show(p);
     now.last.close();
     now.last = p;
+    repeat();
     if (!now.shown) {
       now.shown = true;
       changed();
@@ -73,7 +86,7 @@ function finish() {
   if (!now) return;
   const { film: f, last, again } = now;
   now = null;
-  clearInterval(again);
+  clearTimeout(again);
   last.close();
   changed();
   f.track.stop();
@@ -118,8 +131,8 @@ export async function askForPhoneScreen(): Promise<boolean> {
   const f = film();
   const last = card();
   f.show(last);
-  // Android only sends a picture when something moves. Repeating the last one lets people who join later see it.
-  now = { film: f, last, again: setInterval(() => now?.film.show(now.last), 1000), shown: false };
+  now = { film: f, last, again: setTimeout(() => {}), shown: false };
+  repeat();
   changed();
   send({ type: 'got' });
   navigator.mediaDevices.getDisplayMedia = async () => new MediaStream([f.track]);

@@ -4,11 +4,11 @@ import { fail } from '@/server/api';
 import { closeRoom } from '@/server/classroom';
 import { deliver } from '@/server/deliver';
 import { rpc } from '@/server/deps';
-import { checkStuck, finishRecordings } from '@/server/recordings';
+import { checkStuck, deleteOld, finishRecordings } from '@/server/recordings';
 
 export const maxDuration = 300;
 
-/** Called every few minutes (see supabase/cron.sql): reminders, forgotten classes, unfinished copies, unsent alerts */
+/** Called every few minutes (see supabase/cron.sql): reminders, forgotten classes, unfinished copies, unsent alerts, old recordings */
 export async function GET(req: Request) {
   try {
     const given = Buffer.from(req.headers.get('authorization') ?? '');
@@ -18,6 +18,7 @@ export async function GET(req: Request) {
     const t = await rpc<{ closeRooms: (string | null)[]; stuckRecordings: { id: string; provider: string | null }[] }>('meet_tick');
     for (const r of t.closeRooms) if (r) await closeRoom(r);
     await checkStuck(t.stuckRecordings);
+    await deleteOld();
     const [sent, left] = await Promise.all([deliver(60_000), finishRecordings(240_000)]);
     return Response.json({ closed: t.closeRooms.length, sent, copiesLeft: left });
   } catch (e) {

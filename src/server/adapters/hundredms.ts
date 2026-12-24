@@ -42,15 +42,15 @@ const roleOf = (s: Seat) => (s.kind === 'member' ? memberRole(s.media) : s.kind)
 
 /** One camera picture. A camera is sent in several sizes at once, biggest first, and each viewer gets the one that fits their tile and connection. */
 type Size = { width: number; height: number; kbps: number; fps: number };
-type Quality = { host: Size[]; student: Size[] };
-const SHARP: Quality = {
-  host: [{ width: 1280, height: 720, kbps: 1700, fps: 25 }, { width: 640, height: 360, kbps: 500, fps: 25 }, { width: 320, height: 180, kbps: 150, fps: 15 }],
-  student: [{ width: 640, height: 360, kbps: 600, fps: 24 }, { width: 320, height: 180, kbps: 150, fps: 15 }],
-};
+/** recorder: the most the recorder may receive, in kbps. It's in a data centre, so it can have everyone at full size. */
+type Quality = { host: Size[]; student: Size[]; recorder: number };
+const HD: Size[] = [{ width: 1280, height: 720, kbps: 1700, fps: 25 }, { width: 640, height: 360, kbps: 450, fps: 25 }, { width: 320, height: 180, kbps: 150, fps: 15 }];
+const SHARP: Quality = { host: HD, student: HD, recorder: 10_000 };
 /** Lower, but the live service is known to accept it */
 const PROVEN: Quality = {
-  host: [{ width: 1280, height: 720, kbps: 850, fps: 25 }, { width: 640, height: 360, kbps: 300, fps: 25 }, { width: 320, height: 180, kbps: 100, fps: 15 }],
-  student: [{ width: 320, height: 240, kbps: 200, fps: 15 }],
+  host: [HD[0], { ...HD[1], kbps: 500 }, HD[2]],
+  student: [{ width: 640, height: 360, kbps: 600, fps: 24 }, HD[2]],
+  recorder: 3200,
 };
 const camera = ([{ width, height, kbps, fps }]: Size[]) => ({ bitRate: kbps, codec: 'vp8', frameRate: fps, width, height });
 const layers = (sizes: Size[]) => sizes.map((s, i) => ({ rid: 'fhq'[i], scaleResolutionDownBy: sizes[0].width / s.width, maxBitrate: s.kbps, maxFramerate: s.fps }));
@@ -63,21 +63,22 @@ export function template(name: string, q = SHARP) {
     allowed: [m.mic && 'audio', m.cam && 'video', m.screen && 'screen'].filter(Boolean),
     audio: { bitRate: 32, codec: 'opus' },
     video: camera(host ? q.host : q.student),
-    // 10 is the most 100ms accepts for a screen, whatever its docs say
-    screen: { bitRate: 1500, codec: 'vp8', frameRate: 10, width: 1920, height: 1080 },
+    // 10 is the most 100ms accepts for a screen, whatever its docs say. A higher bitRate looks the same once the picture
+    // is still, and arrives later on a phone connection: 0.45 s at 1500, 0.24 s at 1000.
+    screen: { bitRate: 1000, codec: 'vp8', frameRate: 10, width: 1920, height: 1080 },
     ...((host || q.student.length > 1) && { simulcast: { video: { layers: layers(host ? q.host : q.student) } } }),
   });
-  const subscribe = {
+  const subscribe = (kbps: number) => ({
     subscribeToRoles: everyone,
-    maxSubsBitRate: 3200,
+    maxSubsBitRate: kbps,
     subscribeDegradation: { packetLossThreshold: 25, degradeGracePeriodSeconds: 1, recoverGracePeriodSeconds: 4 },
-  };
+  });
   // 100ms allows the last three unless told not to
   const none = { endRoom: false, removeOthers: false, mute: false, unmute: false, changeRole: false, sendRoomState: false, pollRead: false, pollWrite: false, browserRecording: false, rtmpStreaming: false, hlsStreaming: false };
   const role = (n: string, m: Media, host: boolean, priority: number) => ({
     name: n,
     publishParams: publish(m, host),
-    subscribeParams: subscribe,
+    subscribeParams: subscribe(n === 'recorder' ? q.recorder : 3200),
     // Ending the class and removing people go through our server, so the browser never needs those permissions
     permissions: host ? { ...none, mute: true, changeRole: true } : none,
     priority, // 1 to 5, 1 matters most
@@ -136,8 +137,7 @@ export const hundredms = (notes: Notes): VideoProvider => ({
   roleOf,
 
   async createRoom(classId, title) {
-    // Asking again with the same name returns the same room, so two starts can't make two rooms
-    const room = await call<{ id: string }>('POST', '/rooms', {
+    const ask = {
       name: `meet-${classId}`,
       description: title,
       template_id: await templateId(notes),
@@ -145,8 +145,14 @@ export const hundredms = (notes: Notes): VideoProvider => ({
       size: 300,
       max_duration_seconds: 43200,
       webhook: { url: `${appUrl()}/api/webhooks/100ms`, headers: { [WEBHOOK_HEADER]: secretFor('100ms-webhook') } },
-    });
-    return room.id;
+    };
+    const make = () => call<{ id: string }>('POST', '/rooms', ask);
+    // Asking again with the same name returns the same room, so two starts can't make two rooms.
+    // At the very same moment, though, 100ms refuses one of them.
+    return (await make().catch((e: AppError) => {
+      if (!/duplicate/.test(e.detail ?? '')) throw e;
+      return make();
+    })).id;
   },
 
   joinToken: (roomId, person, seat) => jwt({ type: 'app', room_id: roomId, user_id: person, role: roleOf(seat) }, seat.kind === 'recorder' ? 13 * 3600 : 3600),

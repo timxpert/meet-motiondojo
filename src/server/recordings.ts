@@ -5,7 +5,7 @@ import { seal } from './session';
 import { takeAudio } from './audio';
 import type { Shape } from './video';
 
-/* A recording's life: requested -> recording -> processing -> ready (or failed).
+/* A recording's life: requested -> recording -> processing -> ready (or failed) -> deleted, 5 days later.
    The provider keeps finished files for about 15 days; "ready" means our own
    copy is in R2 and its size was checked. */
 
@@ -119,6 +119,20 @@ export async function finishRecordings(budgetMs: number): Promise<boolean> {
   const end = Date.now() + budgetMs;
   const copying = await copyRecordings(budgetMs);
   return (await makeAudio(end - Date.now())) || copying;
+}
+
+/** Deletes the files of recordings that have been kept long enough (meet_recording_life). One that fails is tried again next time. */
+export async function deleteOld(): Promise<number> {
+  const old = await rpc<{ id: string; keys: string[] }[]>('meet_recordings_old');
+  for (const r of old) {
+    try {
+      for (const k of r.keys) await deps.storage.remove(k);
+      await rpc('meet_recording_gone', { rid: r.id });
+    } catch (e) {
+      console.error(`[meet] deleting recording ${r.id}:`, (e as AppError).detail || (e as Error).message);
+    }
+  }
+  return old.length;
 }
 
 /** Recordings we've heard nothing about: ask the provider what happened */

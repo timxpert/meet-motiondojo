@@ -131,7 +131,7 @@ create index if not exists meet_attendance_when on public.meet_attendance (joine
 create table if not exists public.meet_recordings (
   id           uuid primary key default gen_random_uuid(),
   class_id     uuid not null references public.meet_classes (id) on delete cascade,
-  status       text not null default 'requested' check (status in ('requested', 'recording', 'processing', 'ready', 'failed')),
+  status       text not null default 'requested' check (status in ('requested', 'recording', 'processing', 'ready', 'failed', 'deleted')),
   provider_id  text unique,                             -- the provider's recording job
   storage_key  text,
   size_bytes   bigint,
@@ -144,6 +144,8 @@ create table if not exists public.meet_recordings (
   -- "ready" always means a checked file in our own storage
   check (status <> 'ready' or (storage_key is not null and size_bytes > 0))
 );
+alter table public.meet_recordings drop constraint if exists meet_recordings_status_check;
+alter table public.meet_recordings add constraint meet_recordings_status_check check (status in ('requested', 'recording', 'processing', 'ready', 'failed', 'deleted'));
 -- The sound on its own, made after the video is saved
 alter table public.meet_recordings add column if not exists audio_status text not null default 'none' check (audio_status in ('none', 'making', 'ready', 'failed'));
 alter table public.meet_recordings add column if not exists audio_key    text;
@@ -357,7 +359,7 @@ language sql stable security definer set search_path = public as $$
   select jsonb_build_object(
     'id', c.id, 'slug', c.slug, 'title', c.title, 'description', c.description, 'startsAt', c.starts_at,
     'durationMin', c.duration_min, 'phase', c.phase, 'status', c.status, 'startedAt', c.started_at, 'endedAt', c.ended_at,
-    'recorded', exists (select 1 from public.meet_recordings r where r.class_id = c.id and r.status in ('processing', 'ready')),
+    'recorded', exists (select 1 from public.meet_recordings r where r.class_id = c.id and r.status in ('processing', 'ready', 'deleted')),
     'instant', c.instant,
     'instructor', (select jsonb_build_object('id', p.id, 'name', p.name, 'avatar', p.avatar_url, 'bio', p.bio)
                    from public.profiles p where p.id = c.instructor_id))
@@ -977,7 +979,7 @@ begin
   if not found then return; end if;
   update public.meet_recording_jobs set done_at = now(), locked_until = null, source_url = null where recording_id = rid;
   select k.* into c from public.meet_classes k join public.meet_recordings r on r.class_id = k.id where r.id = rid;
-  msg := jsonb_build_object('title', 'Recording ready: ' || c.title, 'body', 'Download it and post it in Connect.', 'url', '/recordings/' || rid);
+  msg := jsonb_build_object('title', 'Recording ready: ' || c.title, 'body', 'Download it within 5 days and post it in Connect.', 'url', '/recordings/' || rid);
   insert into public.meet_notifications (user_id, kind, title, body, url)
   select p.id, 'recording', msg ->> 'title', msg ->> 'body', msg ->> 'url' from public.profiles p where public.meet_role(p.id) = 'admin';
   insert into public.meet_deliveries (channel, user_id, email, payload)
@@ -1035,6 +1037,21 @@ begin
   return (select coalesce(jsonb_agg(k), '[]') from unnest(array[r.storage_key, r.audio_key]) k where k is not null);
 end $$;
 
+-- Storage costs money and recordings live in Connect, so ours are kept for 5 days
+create or replace function public.meet_recording_life() returns interval language sql immutable set search_path = public as $$ select interval '5 days' $$;
+
+create or replace function public.meet_recordings_old() returns jsonb
+language sql stable security definer set search_path = public as $$
+  select coalesce(jsonb_agg(jsonb_build_object('id', id, 'keys', array_remove(array[storage_key, audio_key], null))), '[]')
+  from (select * from public.meet_recordings where status = 'ready' and ready_at < now() - public.meet_recording_life() order by ready_at limit 50) r
+$$;
+
+-- Its files are gone. The row stays, because its minutes still count in the month's cost.
+create or replace function public.meet_recording_gone(rid uuid) returns void
+language sql security definer set search_path = public as $$
+  update public.meet_recordings set status = 'deleted', storage_key = null, audio_key = null, size_bytes = null, audio_bytes = null, audio_status = 'none' where id = rid and status = 'ready'
+$$;
+
 -- For an admin's download: which file, and what to call it
 create or replace function public.meet_recording_file(actor uuid, rid uuid, kind text) returns jsonb
 language plpgsql security definer set search_path = public as $$
@@ -1052,6 +1069,7 @@ end $$;
 create or replace function public.meet_recording_card(r public.meet_recordings) returns jsonb
 language sql stable security definer set search_path = public as $$
   select jsonb_build_object('id', r.id, 'status', r.status, 'durationS', r.duration_s, 'sizeBytes', r.size_bytes, 'audio', r.audio_status, 'audioBytes', r.audio_bytes,
+    'deletesAt', case when r.status = 'ready' then r.ready_at + public.meet_recording_life() end,
     'at', coalesce(r.started_at, r.requested_at), 'error', r.error, 'thumbnailKey', c.thumbnail_key, 'class', public.meet_card(c))
   from public.meet_classes c where c.id = r.class_id
 $$;
@@ -1067,7 +1085,7 @@ begin
     with hits as (
       select x as rec, count(*) over () as total, row_number() over (order by c.starts_at desc, x.requested_at desc) as n
       from public.meet_recordings x join public.meet_classes c on c.id = x.class_id
-      where (x.status = 'ready' or coalesce((f ->> 'all')::boolean, false))
+      where (x.status = 'ready' or (x.status <> 'deleted' and coalesce((f ->> 'all')::boolean, false)))
         and (f ->> 'phase' is null or c.phase = (f ->> 'phase')::int)
         and (f ->> 'instructor' is null or c.instructor_id = (f ->> 'instructor')::uuid)
         and (f ->> 'from' is null or c.starts_at >= (f ->> 'from')::date)

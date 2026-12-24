@@ -1,4 +1,15 @@
 -- Motion Dojo Meet, part 5 of 5
+create or replace view public.meet_attended with (security_invoker = true) as
+with spans as (
+select a.class_id, a.participant_id, count(*) as joins, min(a.joined_at) as first_in, max(a.left_at) as last_out, bool_or(a.left_at is null) as still_in,
+range_agg(tstzrange(a.joined_at, greatest(a.joined_at, coalesce(a.left_at, now())))) as spans
+from public.meet_attendance a group by a.class_id, a.participant_id)
+select s.class_id, s.participant_id, p.user_id, p.name, p.kind, s.first_in, case when s.still_in then null else s.last_out end as last_out,
+(s.joins - 1)::int as reconnects,
+(select coalesce(sum(extract(epoch from upper(r) - lower(r))), 0)::int from unnest(s.spans) r) as seconds
+from spans s join public.meet_participants p on p.id = s.participant_id;
+revoke all on public.meet_attended from anon, authenticated;
+grant select on public.meet_attended to service_role;
 create or replace function public.meet_attendance_report(actor uuid, cid uuid) returns jsonb
 language plpgsql stable security definer set search_path = public, auth as $$
 declare c public.meet_classes := public.meet_manage(actor, cid);

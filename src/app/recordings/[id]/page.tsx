@@ -23,7 +23,7 @@ export default async function RecordingPage({ params }: { params: Promise<{ id: 
   return (
     <Shell me={me}>
       <div className="mx-auto max-w-4xl space-y-6">
-        {src ? <Player src={src} poster={withPictures([r])[0].thumbnail ?? null} id={r.id} title={c.title} /> : <Empty title={r.status === 'failed' ? 'Recording failed' : 'Still saving'}>{r.status === 'failed' ? r.error : null}</Empty>}
+        {src ? <Player src={src} poster={withPictures([r])[0].thumbnail ?? null} id={r.id} title={c.title} /> : <Empty title={r.status === 'failed' ? 'Recording failed' : r.status === 'deleted' ? 'Deleted after 5 days' : 'Still saving'}>{r.status === 'failed' ? r.error : null}</Empty>}
         <div><h1 className="mb-2">{c.title}</h1><p className="text-muted"><When iso={c.startsAt} /></p></div>
         <Downloads r={r} />
         {(r.prev || r.next) && <nav aria-label="Lessons" className="grid gap-3 sm:grid-cols-2">{r.prev ? <Link href={`/recordings/${r.prev.id}`} className={side}><ChevronLeft className="size-5 shrink-0" /><span className="truncate">{r.prev.title}</span></Link> : <span />}{r.next && <Link href={`/recordings/${r.next.id}`} className={`${side} justify-end`}><span className="truncate">{r.next.title}</span><ChevronRight className="size-5 shrink-0" /></Link>}</nav>}

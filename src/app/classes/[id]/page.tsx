@@ -13,7 +13,7 @@ import { load, query, type Search } from '@/server/page';
 import { member } from '@/server/session';
 
 export const metadata = { title: 'Class' };
-const RECORDING = { requested: 'Starting', recording: 'Recording', processing: 'Saving', failed: 'Failed.' } as const;
+const RECORDING = { requested: 'Starting', recording: 'Recording', processing: 'Saving', failed: 'Failed.', deleted: 'Deleted after 5 days' } as const;
 
 export default async function ClassPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Search }) {
   const { id } = await params;

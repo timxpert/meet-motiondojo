@@ -44,7 +44,7 @@ where id = rid and status = 'processing';
 if not found then return; end if;
 update public.meet_recording_jobs set done_at = now(), locked_until = null, source_url = null where recording_id = rid;
 select k.* into c from public.meet_classes k join public.meet_recordings r on r.class_id = k.id where r.id = rid;
-msg := jsonb_build_object('title', 'Recording ready: ' || c.title, 'body', 'Download it and post it in Connect.', 'url', '/recordings/' || rid);
+msg := jsonb_build_object('title', 'Recording ready: ' || c.title, 'body', 'Download it within 5 days and post it in Connect.', 'url', '/recordings/' || rid);
 insert into public.meet_notifications (user_id, kind, title, body, url)
 select p.id, 'recording', msg ->> 'title', msg ->> 'body', msg ->> 'url' from public.profiles p where public.meet_role(p.id) = 'admin';
 insert into public.meet_deliveries (channel, user_id, email, payload)
@@ -94,6 +94,16 @@ select title into t from public.meet_classes where id = r.class_id;
 perform public.meet_log(actor, 'Deleted a recording', t);
 return (select coalesce(jsonb_agg(k), '[]') from unnest(array[r.storage_key, r.audio_key]) k where k is not null);
 end $$;
+create or replace function public.meet_recording_life() returns interval language sql immutable set search_path = public as $$ select interval '5 days' $$;
+create or replace function public.meet_recordings_old() returns jsonb
+language sql stable security definer set search_path = public as $$
+select coalesce(jsonb_agg(jsonb_build_object('id', id, 'keys', array_remove(array[storage_key, audio_key], null))), '[]')
+from (select * from public.meet_recordings where status = 'ready' and ready_at < now() - public.meet_recording_life() order by ready_at limit 50) r
+$$;
+create or replace function public.meet_recording_gone(rid uuid) returns void
+language sql security definer set search_path = public as $$
+update public.meet_recordings set status = 'deleted', storage_key = null, audio_key = null, size_bytes = null, audio_bytes = null, audio_status = 'none' where id = rid and status = 'ready'
+$$;
 create or replace function public.meet_recording_file(actor uuid, rid uuid, kind text) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare r public.meet_recordings; c public.meet_classes; k text;
@@ -109,6 +119,7 @@ end $$;
 create or replace function public.meet_recording_card(r public.meet_recordings) returns jsonb
 language sql stable security definer set search_path = public as $$
 select jsonb_build_object('id', r.id, 'status', r.status, 'durationS', r.duration_s, 'sizeBytes', r.size_bytes, 'audio', r.audio_status, 'audioBytes', r.audio_bytes,
+'deletesAt', case when r.status = 'ready' then r.ready_at + public.meet_recording_life() end,
 'at', coalesce(r.started_at, r.requested_at), 'error', r.error, 'thumbnailKey', c.thumbnail_key, 'class', public.meet_card(c))
 from public.meet_classes c where c.id = r.class_id
 $$;
@@ -121,7 +132,7 @@ return (
 with hits as (
 select x as rec, count(*) over () as total, row_number() over (order by c.starts_at desc, x.requested_at desc) as n
 from public.meet_recordings x join public.meet_classes c on c.id = x.class_id
-where (x.status = 'ready' or coalesce((f ->> 'all')::boolean, false))
+where (x.status = 'ready' or (x.status <> 'deleted' and coalesce((f ->> 'all')::boolean, false)))
 and (f ->> 'phase' is null or c.phase = (f ->> 'phase')::int)
 and (f ->> 'instructor' is null or c.instructor_id = (f ->> 'instructor')::uuid)
 and (f ->> 'from' is null or c.starts_at >= (f ->> 'from')::date)
@@ -193,17 +204,6 @@ end if;
 end if;
 return out_;
 end $$;
-create or replace view public.meet_attended with (security_invoker = true) as
-with spans as (
-select a.class_id, a.participant_id, count(*) as joins, min(a.joined_at) as first_in, max(a.left_at) as last_out, bool_or(a.left_at is null) as still_in,
-range_agg(tstzrange(a.joined_at, greatest(a.joined_at, coalesce(a.left_at, now())))) as spans
-from public.meet_attendance a group by a.class_id, a.participant_id)
-select s.class_id, s.participant_id, p.user_id, p.name, p.kind, s.first_in, case when s.still_in then null else s.last_out end as last_out,
-(s.joins - 1)::int as reconnects,
-(select coalesce(sum(extract(epoch from upper(r) - lower(r))), 0)::int from unnest(s.spans) r) as seconds
-from spans s join public.meet_participants p on p.id = s.participant_id;
-revoke all on public.meet_attended from anon, authenticated;
-grant select on public.meet_attended to service_role;
 do $$
 declare t text;
 begin

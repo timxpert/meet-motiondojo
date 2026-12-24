@@ -13,7 +13,7 @@ Object.assign(process.env, {
   R2_HOST: r2.url, R2_ACCOUNT_ID: 'a', R2_ACCESS_KEY_ID: 'k', R2_SECRET_ACCESS_KEY: 's',
 });
 const { db, sql, member } = freshDb('meet_server_test');
-const { deps } = await import('../src/server/deps');
+const { deps, rpc } = await import('../src/server/deps');
 const { startSession, seal, unseal } = await import('../src/server/session');
 const { copyRecordings, checkStuck, finishRecordings } = await import('../src/server/recordings');
 const video = new FakeVideo();
@@ -63,7 +63,8 @@ const teacherId = await member({ name: 'Ada', role: 'instructor' });
 const studentId = await member({ name: 'Sam', student: true, phase: 2 });
 const teacher = await Browser.as(teacherId);
 const student = await Browser.as(studentId);
-const admin = await Browser.as(await member({ name: 'Grand Sensei', sensei: true }));
+const adminId = await member({ name: 'Grand Sensei', sensei: true });
+const admin = await Browser.as(adminId);
 const form = (over = {}) => ({ ...aClass(), description: '', audiencePhases: [], students: [], guestsAllowed: true, objectives: [], resources: [], ...over });
 const schedule = async (over = {}) => (await teacher.send(routes.classes.POST, form(over))).json as { id: string; slug: string };
 const tell = (b: Browser, id: string, body: object) => b.send(routes.one.POST, body, { id });
@@ -395,4 +396,30 @@ test('the timer needs its secret', async () => {
   assert.equal((await call('Bearer nope')).status, 401);
   await sql(`update meet_deliveries set sent_at = now()`); // no phones or inboxes in this test
   assert.equal((await call('Bearer cron')).status, 200);
+});
+
+test('a recording’s files are deleted from storage 5 days after they were saved, and the page says so', async () => {
+  const run = () => routes.cron.GET(new Request('https://meet.test/api/cron', { headers: { authorization: 'Bearer cron' } }));
+  const make = async (days: number) => {
+    const c = await schedule();
+    const [id, video_, sound] = [crypto.randomUUID(), `recordings/${c.id}/v.mp4`, `recordings/${c.id}/v.m4a`];
+    for (const k of [video_, sound]) r2.objects.set(k, Buffer.from('x'));
+    await sql(`insert into meet_recordings (id, class_id, status, storage_key, size_bytes, duration_s, started_at, ready_at, audio_status, audio_key, audio_bytes)
+      values ('${id}', '${c.id}', 'ready', '${video_}', 1, 600, now(), now() - interval '${days} days', 'ready', '${sound}', 1)`);
+    return { id, class: c.id, keys: [video_, sound] };
+  };
+  const old = await make(5.1);
+  const recent = await make(4.9);
+  const minutes = () => sql(`select meet_usage(now() - interval '1 hour', now() + interval '1 hour') ->> 'recordingMinutes'`);
+  const before = await minutes();
+  assert.equal((await run()).status, 200);
+  assert.deepEqual([...old.keys, ...recent.keys].map((k) => r2.objects.has(k)), [false, false, true, true]);
+  const get = (rid: string) => rpc<{ status: string; storageKey: string | null; audio: string; deletesAt: string }>('meet_recording_get', { actor: adminId, rid });
+  const [gone, kept] = [await get(old.id), await get(recent.id)];
+  assert.deepEqual([gone.status, gone.storageKey, gone.audio, gone.deletesAt], ['deleted', null, 'none', null]);
+  assert.equal(kept.status, 'ready');
+  assert.ok(Math.abs(+new Date(kept.deletesAt) - Date.now() - 0.1 * 86400_000) < 60_000);
+  assert.equal(await minutes(), before); // what it cost to record still counts
+  const list = await rpc<{ items: { id: string }[] }>('meet_recording_list', { actor: adminId, f: { all: true }, page: 1, size: 50 });
+  assert.deepEqual([old, recent].map((r) => list.items.some((i) => i.id === r.id)), [false, true]);
 });

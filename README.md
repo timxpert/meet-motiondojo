@@ -11,7 +11,7 @@ You need: the Connect Supabase project, Cloudflare R2, a [100ms](https://dashboa
 1. **Database.** In Supabase, open SQL Editor, and run the files in `supabase/parts` one at a time, in order. Each one ends with "Part … is done". They're `meet.sql` cut into short pieces, because the editor can break a long paste. They're safe to run again. After changing `meet.sql`, run `npm run sql:parts`. Connect's own files (`schema`, `learn`, `phases`, `team`, `admin`, `push`) must have been run first.
 2. **R2.** Make a **private** bucket called `md-meet`. Connect's R2 key must be allowed to use it. No CORS rules are needed.
 3. **Vercel.** Import this repo as a new project and add the seven settings in `.env.example`. Add the domain `meet.joinmotiondojo.com`.
-4. **Timer.** Once Meet is online, run `supabase/cron.sql` in the SQL Editor. It sends reminders, finishes recordings that were interrupted, and closes forgotten classes.
+4. **Timer.** Once Meet is online, run `supabase/cron.sql` in the SQL Editor. It sends reminders, finishes recordings that were interrupted, deletes ones older than 5 days, and closes forgotten classes.
 5. **Email sign-in links (optional).** In Supabase, Authentication, URL Configuration, add `https://meet.joinmotiondojo.com/auth/callback` to Redirect URLs. Member ID sign-in works without this.
 6. **Instructors.** Sign in as the Grand Sensei (always an admin) and choose instructors under Admin, Users.
 
@@ -44,7 +44,7 @@ Starting a **scheduled** class alerts every student who can join. **New class** 
 
 ## Recordings
 
-Nothing is recorded until an admin taps Record in the class. Only admins can open, play, download or delete recordings. Each one can be downloaded as video (MP4) or audio (M4A, which phones, YouTube and WhatsApp accept). Admins get an alert when one is ready, and post it in Connect.
+Nothing is recorded until an admin taps Record in the class. Only admins can open, play, download or delete recordings. Each one can be downloaded as video (MP4) or audio (M4A, which phones, YouTube and WhatsApp accept). Admins get an alert when one is ready, and post it in Connect. Its files are deleted from R2 after 5 days (`meet_recording_life` in `meet.sql`).
 
 Connect's limits matter here: its class cards take a YouTube link, posts take videos up to 100 MB, and group files up to 50 MB. A 90-minute class is larger than that, so upload it to YouTube as Unlisted and paste the link on the class card.
 

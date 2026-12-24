@@ -9,6 +9,7 @@ import type { RecordingCard } from '@/lib/types';
 import { Button, buttonVariants } from './ui/button';
 import { Confirm } from './ui/dialog';
 import { Problem } from './ui/form';
+import { When } from './when';
 
 /** The phone's or browser's own player, so speed, full screen and casting work as people expect */
 export function Player({ src, poster, id, title }: { src: string; poster: string | null; id: string; title: string }) {
@@ -39,7 +40,7 @@ export function Player({ src, poster, id, title }: { src: string; poster: string
 }
 
 /** Both files, for posting in Connect */
-export function Downloads({ r }: { r: Pick<RecordingCard, 'id' | 'status' | 'sizeBytes' | 'audio' | 'audioBytes'> }) {
+export function Downloads({ r }: { r: Pick<RecordingCard, 'id' | 'status' | 'sizeBytes' | 'audio' | 'audioBytes' | 'deletesAt'> }) {
   const router = useRouter();
   const [ask, setAsk] = useState(false);
   const [error, setError] = useState('');
@@ -53,6 +54,7 @@ export function Downloads({ r }: { r: Pick<RecordingCard, 'id' | 'status' | 'siz
         {(r.status === 'failed' || r.audio === 'failed') && <Button variant="outline" onClick={() => go(api(`recordings/${r.id}`, 'POST', {}), () => router.refresh())}>{r.status === 'failed' ? 'Try saving again' : 'Try the audio again'}</Button>}
         {['ready', 'failed'].includes(r.status) && <Button variant="ghost" onClick={() => setAsk(true)}>Delete</Button>}
       </div>
+      {r.deletesAt && <p className="mt-3 text-muted">Deletes <When iso={r.deletesAt} as="short" /></p>}
       {r.audio === 'making' && <p className="mt-3 text-muted">Audio is on its way</p>}
       {r.audio === 'failed' && <p className="mt-3 text-muted">Audio failed</p>}
       <Problem className="mt-3">{error}</Problem>

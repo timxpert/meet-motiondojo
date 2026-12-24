@@ -5,7 +5,7 @@ export type ClassCard = {
   status: ClassStatus; startedAt: string | null; endedAt: string | null; recorded: boolean;
   instant: boolean; instructor: Person | null;
 };
-export type RecordingStatus = 'requested' | 'recording' | 'processing' | 'ready' | 'failed';
+export type RecordingStatus = 'requested' | 'recording' | 'processing' | 'ready' | 'failed' | 'deleted';
 export type Resource = { title: string; url: string };
 export type ClassFull = ClassCard & {
   objectives: string[]; resources: Resource[]; canManage: boolean;
@@ -13,7 +13,9 @@ export type ClassFull = ClassCard & {
   audience?: 'all' | 'phases' | 'selected'; audiencePhases?: number[]; guestsAllowed?: boolean; students?: Person[];
 };
 export type RecordingCard = {
-  id: string; status: RecordingStatus; audio: 'none' | 'making' | 'ready' | 'failed'; audioBytes: number | null; durationS: number | null; sizeBytes: number | null; at: string; error: string | null;
+  id: string; status: RecordingStatus; audio: 'none' | 'making' | 'ready' | 'failed'; audioBytes: number | null; durationS: number | null; sizeBytes: number | null; at: string;
+  /** When its files are deleted, while it still has them */
+  deletesAt: string | null; error: string | null;
   thumbnailKey: string | null; thumbnail?: string | null; class: ClassCard;
 };
 export type Page<T> = { total: number; items: T[] };

@@ -44,11 +44,22 @@ class ClassPage private constructor(private val app: Application) {
     /** The page is ready for another picture of the screen */
     @Volatile
     var hungry = false
-        private set
+        private set(is_) {
+            field = is_
+            if (is_) canShow()
+        }
 
     /** Meet is what's on the screen. Nothing is shared then, or the class would see Meet inside Meet. */
     @Volatile
     var inFront = false
+        set(is_) {
+            field = is_
+            if (!is_) canShow()
+        }
+
+    /** Told as soon as a picture may be sent, so none waits for the next look */
+    @Volatile
+    var canShow: () -> Unit = {}
 
     init {
         web.settings.apply {

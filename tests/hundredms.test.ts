@@ -85,20 +85,32 @@ test('every template value is inside the limits 100ms documents', () => {
   }
 });
 
-test('faces are sent sharp: 720p for the teacher, at least 360p for students', () => {
+test('faces are sent sharp: 720p for the teacher and for students', () => {
   type Layer = { scaleResolutionDownBy: number; maxBitrate: number };
   const roles = template('x').roles as unknown as Record<string, { publishParams: { video: { bitRate: number; height: number }; simulcast: { video: { layers: Layer[] } } } }>;
   const { host, 'student-mic-cam': student } = roles;
   assert.ok(host.publishParams.video.height >= 720 && host.publishParams.video.bitRate >= 1500);
-  assert.ok(student.publishParams.video.height >= 360 && student.publishParams.video.bitRate >= 500);
+  assert.ok(student.publishParams.video.height >= 720 && student.publishParams.video.bitRate >= 1500);
   // With layers, the browser follows the layer's rate and ignores the track's
   for (const { publishParams: p } of [host, student]) assert.equal(p.simulcast.video.layers[0].maxBitrate, p.video.bitRate);
+});
+
+test('two people starting a class at once get one room: 100ms refuses the second, so it’s asked again', async () => {
+  const good = process.env.HMS_API_URL;
+  let rooms = 0;
+  process.env.HMS_API_URL = await serve((q, _b, res) => {
+    const clash = q.url === '/rooms' && ++rooms === 1;
+    res.writeHead(clash ? 400 : 200).end(JSON.stringify(clash ? { code: 400, message: 'Invalid body param', details: ['duplicate entry'] } : { id: 'the-room' }));
+  });
+  assert.equal(await v.createRoom('c', 'Class'), 'the-room');
+  assert.equal(rooms, 2);
+  process.env.HMS_API_URL = good;
 });
 
 test('if 100ms refuses the sharp settings, the ones it took before are used', async () => {
   const good = process.env.HMS_API_URL;
   process.env.HMS_API_URL = await serve((q, b, res) => {
-    const refuse = q.url === '/templates' && JSON.parse(b.toString()).roles.host.publishParams.video?.bitRate > 1000;
+    const refuse = q.url === '/templates' && JSON.parse(b.toString()).roles['student-mic-cam'].publishParams.video?.height > 360;
     res.writeHead(refuse ? 400 : 200).end(JSON.stringify(refuse ? { message: 'bitRate too high' } : { id: 'fine' }));
   });
   const notes = new Map<string, string>();
