@@ -16,8 +16,10 @@ services = open('services.txt').read()
 ok('camera and microphone work', 'devices audio:live,video:live' in log)
 ok('the screen is shared', 'sharing' in log)
 ok('the picture is not black', any(int(m[1]) > 100 for l in log if (m := re.search(r'light=(\d+)', l))))
-for part, seconds in [('other app', 20), ('swiped away', 14)]:
-    for key, rate in [('screen', .7), ('voice', 20), ('face', 3)]: grew(part, key, int(rate * (seconds - 5)))
+for key, least in [('screen', 10), ('voice', 300), ('face', 45)]: grew('other app', key, least)
+# With the app swiped away the camera rests, and starts again when they come back
+for key, least in [('screen', 6), ('voice', 180)]: grew('swiped away', key, least)
+grew('back', 'face', 20)
 sizes = [tuple(map(int, m.groups())) for l in parts.get('on its side', []) if (m := re.search(r'size=(\d+)x(\d+)', l))]
 ok('turning the phone turns the picture', any(w > h for w, h in sizes))
 ok('coming back finds the same class', sum(l.startswith('opened') for l in log) == 1)
