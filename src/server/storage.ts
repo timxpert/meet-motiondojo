@@ -22,7 +22,7 @@ const sign = (method: Method, key: string, extra: Record<string, string> = {}, e
   presign({
     method, key, extra, expires,
     host: process.env.R2_HOST || `${need('R2_ACCOUNT_ID')}.r2.cloudflarestorage.com`,
-    bucket: need('R2_MEET_BUCKET'),
+    bucket: process.env.R2_MEET_BUCKET || 'md-meet',
     accessKeyId: need('R2_ACCESS_KEY_ID'),
     secretAccessKey: need('R2_SECRET_ACCESS_KEY'),
   });

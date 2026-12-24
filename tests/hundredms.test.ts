@@ -6,6 +6,7 @@ import { serve } from './fakes';
    100ms's own documentation (github.com/100mslive/100ms-docs, December 2026). */
 const seen: { method: string; path: string; auth: string; body: any }[] = []; // eslint-disable-line
 const answers: Record<string, unknown> = {
+  'POST /templates': { id: 'made-template' },
   'POST /rooms': { id: '631b2654f771854d9bf633df', enabled: true },
   'POST /recordings/room/R/start': { id: '642531cf94091a5af841456d', status: 'starting' },
   'POST /recordings/room/R/stop': { limit: 1, data: [] },
@@ -18,15 +19,27 @@ process.env.HMS_API_URL = await serve((req, body, res) => {
   const a = answers[`${req.method} ${req.url}`] ?? (req.url!.startsWith('/active-rooms') ? { message: 'ok' } : null);
   res.writeHead(a ? 200 : 404).end(JSON.stringify(a ?? { code: 404, message: 'not found' }));
 });
-Object.assign(process.env, { HMS_ACCESS_KEY: 'key', HMS_APP_SECRET: 'secret', HMS_TEMPLATE_ID: 'tpl', HMS_WEBHOOK_SECRET: 'hook-secret', APP_URL: 'https://meet.test' });
-const { hundredms: v, template, WEBHOOK_HEADER } = await import('../src/server/adapters/hundredms');
+Object.assign(process.env, { HMS_ACCESS_KEY: 'key', HMS_APP_SECRET: 'secret', SUPABASE_SERVICE_ROLE_KEY: 'service-key', APP_URL: 'https://meet.test' });
+const { hundredms, template, WEBHOOK_HEADER } = await import('../src/server/adapters/hundredms');
+const { secretFor } = await import('../src/server/env');
+const kept = new Map<string, string>(); // the real notes are tested in database.test.ts
+const v = hundredms({ get: async (k) => kept.get(k) ?? null, keep: async (k, x) => (kept.has(k) || kept.set(k, x), kept.get(k)!) });
+const secret = secretFor('100ms-webhook');
 const claims = (t: string) => JSON.parse(Buffer.from(t.split('.')[1], 'base64url').toString());
 
 test('rooms are made with our template and a webhook that carries the secret', async () => {
   assert.equal(await v.createRoom('abc', 'Keyframes'), '631b2654f771854d9bf633df');
   const r = seen.at(-1)!;
-  assert.deepEqual([r.body.name, r.body.template_id, r.body.webhook], ['meet-abc', 'tpl', { url: 'https://meet.test/api/webhooks/100ms', headers: { [WEBHOOK_HEADER]: 'hook-secret' } }]);
+  assert.deepEqual([r.body.name, r.body.template_id, r.body.webhook], ['meet-abc', 'made-template', { url: 'https://meet.test/api/webhooks/100ms', headers: { [WEBHOOK_HEADER]: secret } }]);
   assert.equal(claims(r.auth.replace('Bearer ', '')).type, 'management');
+});
+
+test('the 100ms template is made once, by itself', async () => {
+  await v.createRoom('def', 'Easing');
+  await v.createRoom('ghi', 'Typography');
+  const made = seen.filter((x) => x.path === '/templates');
+  assert.equal(made.length, 1);
+  assert.ok(made[0].body.roles.host && made[0].body.roles.recorder && made[0].body.roles['student-mic-cam']);
 });
 
 test('join tokens carry the role the server chose', () => {
@@ -60,8 +73,8 @@ test('a finished recording is the video file, not the chat log', async () => {
   assert.deepEqual(await v.recordingState('EMPTY'), { status: 'failed' });
 });
 
-const hook = (type: string, data: object, secret = 'hook-secret') =>
-  v.readWebhook(new Headers({ [WEBHOOK_HEADER]: secret }), JSON.stringify({ version: '2.0', id: 'E', account_id: 'a', timestamp: '2021-11-30T12:59:57Z', type, data }));
+const hook = (type: string, data: object, given = secret) =>
+  v.readWebhook(new Headers({ [WEBHOOK_HEADER]: given }), JSON.stringify({ version: '2.0', id: 'E', account_id: 'a', timestamp: '2021-11-30T12:59:57Z', type, data }));
 
 test('webhooks without the secret are refused', () => {
   assert.throws(() => hook('peer.join.success', {}, 'wrong'), { code: 'signed_out' });

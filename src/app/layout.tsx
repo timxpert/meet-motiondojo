@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import type { ReactNode } from 'react';
+import { appUrl } from '@/server/env';
 import './globals.css';
 
 /** Every page depends on who is asking, so none may be saved and shown to someone else */
@@ -8,7 +9,7 @@ export const dynamic = 'force-dynamic';
 export const metadata: Metadata = {
   title: { default: 'Motion Dojo Meet', template: '%s | Motion Dojo Meet' },
   description: 'Learn together. Create better. Live classes for Black Belt in Motion Design.',
-  metadataBase: new URL(process.env.APP_URL || 'http://localhost:3000'),
+  metadataBase: new URL(appUrl()),
   icons: { icon: '/favicon.png', apple: '/icon-192.png' },
   robots: { index: false, follow: false }, // members only
 };

@@ -9,13 +9,13 @@ Meet is its own Next.js app on the **same Supabase project as Motion Dojo Connec
 You need: the Connect Supabase project, Cloudflare R2, a [100ms](https://dashboard.100ms.live) account, and Vercel.
 
 1. **Database.** In Supabase, open SQL Editor, and run the files in `supabase/parts` one at a time, in order. Each one ends with "Part … is done". They're `meet.sql` cut into short pieces, because the editor can break a long paste. They're safe to run again. After changing `meet.sql`, run `npm run sql:parts`. Connect's own files (`schema`, `learn`, `phases`, `team`, `admin`, `push`) must have been run first.
-2. **R2.** Make a **private** bucket called `md-meet`. If Connect's R2 key only covers its own buckets, let it use this one too. No CORS rules are needed.
-3. **Environment.** Copy `.env.example` to `.env.local` and fill it in.
-4. **100ms.** Run `npm install`, then `npm run setup:100ms`. Put the `HMS_TEMPLATE_ID` it prints in `.env.local`. You don't set up webhooks: Meet gives each room its own.
-5. **Vercel.** Import this repo as a new project, add every variable from `.env.local`, and add the domain `meet.joinmotiondojo.com`.
-6. **Email sign-in links.** In Supabase, Authentication, URL Configuration, add `https://meet.joinmotiondojo.com/auth/callback` to Redirect URLs. Member ID sign-in works without this.
-7. **Timer.** Put your `CRON_SECRET` into `supabase/cron.sql` and run it in the SQL Editor. It sends reminders, finishes recordings that were interrupted, and closes forgotten classes.
-8. **Instructors.** Sign in as the Grand Sensei (always an admin) and choose instructors under Admin, Users.
+2. **R2.** Make a **private** bucket called `md-meet`. Connect's R2 key must be allowed to use it. No CORS rules are needed.
+3. **Vercel.** Import this repo as a new project and add the seven settings in `.env.example`. Add the domain `meet.joinmotiondojo.com`.
+4. **Timer.** Once Meet is online, run `supabase/cron.sql` in the SQL Editor. It sends reminders, finishes recordings that were interrupted, and closes forgotten classes.
+5. **Email sign-in links (optional).** In Supabase, Authentication, URL Configuration, add `https://meet.joinmotiondojo.com/auth/callback` to Redirect URLs. Member ID sign-in works without this.
+6. **Instructors.** Sign in as the Grand Sensei (always an admin) and choose instructors under Admin, Users.
+
+There's nothing to set up inside 100ms. Meet makes its own template there when the first class starts, and gives each room its own webhook. Meet's own secrets are worked out from the Supabase key.
 
 Recording needs a public address, because 100ms opens `/recorder/...` in its own browser. It can't work from `localhost` or from a Vercel preview that asks visitors to sign in.
 

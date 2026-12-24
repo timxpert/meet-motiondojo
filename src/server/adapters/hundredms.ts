@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import { AppError } from '../errors';
-import { appUrl, need } from '../env';
+import { appUrl, need, secretFor } from '../env';
 import type { Media, RecordingState, Seat, VideoProvider } from '../video';
 
 /* 100ms, over its REST API (https://www.100ms.live/docs/server-side/v2). */
@@ -40,7 +40,7 @@ export const memberRole = (m: Media) => 'student-' + (KEYS.filter((k) => m[k]).j
 export const allMemberMedia: Media[] = Array.from({ length: 8 }, (_, i) => ({ mic: !!(i & 1), cam: !!(i & 2), screen: !!(i & 4) }));
 const roleOf = (s: Seat) => (s.kind === 'member' ? memberRole(s.media) : s.kind);
 
-/** The 100ms template Meet needs. Applied by `npm run setup:100ms`. */
+/** The 100ms template Meet needs: its roles and video quality */
 export function template(name: string) {
   const members = allMemberMedia.map(memberRole);
   const everyone = ['host', ...members];
@@ -80,12 +80,27 @@ export function template(name: string) {
   };
 }
 
+/** Where the template's id is remembered between starts */
+export type Notes = { get(key: string): Promise<string | null>; keep(key: string, value: string): Promise<string> };
+
+/** Makes the template in 100ms the first time a class starts, and remembers its
+ *  id. A change to template(), or a different 100ms account, makes a new one. */
+async function templateId(notes: Notes): Promise<string> {
+  const mark = crypto.createHash('sha256').update(need('HMS_ACCESS_KEY') + JSON.stringify(template(''))).digest('hex').slice(0, 12);
+  const key = `100ms-template-${mark}`;
+  const known = await notes.get(key);
+  if (known) return known;
+  // Names must be unique, and an earlier try may have stopped before its id was saved
+  const made = await call<{ id: string }>('POST', '/templates', template(`motion-dojo-meet-${mark}-${crypto.randomBytes(2).toString('hex')}`));
+  return notes.keep(key, made.id);
+}
+
 type Asset = { id: string; type: string; status: string; duration: number; size: number };
 type Job = { id: string; status: string; recording_assets: Asset[] | null };
 const job = (id: string) => call<Job>('GET', `/recordings/${encodeURIComponent(id)}`);
 const film = (j: Job) => j.recording_assets?.find((a) => a.type === 'room-composite' && a.status === 'completed');
 
-export const hundredms: VideoProvider = {
+export const hundredms = (notes: Notes): VideoProvider => ({
   roleOf,
 
   async createRoom(classId, title) {
@@ -93,11 +108,11 @@ export const hundredms: VideoProvider = {
     const room = await call<{ id: string }>('POST', '/rooms', {
       name: `meet-${classId}`,
       description: title,
-      template_id: need('HMS_TEMPLATE_ID'),
+      template_id: await templateId(notes),
       region: process.env.HMS_REGION || 'auto',
       size: 300,
       max_duration_seconds: 43200,
-      webhook: { url: `${appUrl()}/api/webhooks/100ms`, headers: { [WEBHOOK_HEADER]: need('HMS_WEBHOOK_SECRET') } },
+      webhook: { url: `${appUrl()}/api/webhooks/100ms`, headers: { [WEBHOOK_HEADER]: secretFor('100ms-webhook') } },
     });
     return room.id;
   },
@@ -139,7 +154,7 @@ export const hundredms: VideoProvider = {
   readWebhook(headers, body) {
     // 100ms doesn't sign webhooks. It sends back a secret header we set on the room.
     const given = Buffer.from(headers.get(WEBHOOK_HEADER) ?? '');
-    const want = Buffer.from(need('HMS_WEBHOOK_SECRET'));
+    const want = Buffer.from(secretFor('100ms-webhook'));
     if (given.length !== want.length || !crypto.timingSafeEqual(given, want)) throw new AppError('signed_out', 'bad webhook secret');
     const e = JSON.parse(body) as { id: string; type: string; timestamp: string; data: Record<string, unknown> };
     const d = e.data ?? {};
@@ -163,4 +178,4 @@ export const hundredms: VideoProvider = {
         return null;
     }
   },
-};
+});

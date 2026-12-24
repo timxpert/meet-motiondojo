@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
-import { need } from './env';
+import { secretFor } from './env';
 import { AppError } from './errors';
 import { rpc } from './deps';
 
@@ -17,7 +17,7 @@ const SESSION = 'meet_session';
 const GUEST = 'meet_guest';
 const DAY = 86400;
 
-const mac = (s: string) => crypto.createHmac('sha256', need('MEET_SESSION_SECRET')).update(s).digest('base64url');
+const mac = (s: string) => crypto.createHmac('sha256', secretFor('session')).update(s).digest('base64url');
 /** purpose keeps one kind of token from being used as another */
 export function seal(purpose: string, value: string, seconds: number) {
   const body = Buffer.from(JSON.stringify([value, Math.floor(Date.now() / 1000) + seconds])).toString('base64url');

@@ -4,7 +4,6 @@ import { fail } from '@/server/api';
 import { closeRoom } from '@/server/classroom';
 import { deliver } from '@/server/deliver';
 import { rpc } from '@/server/deps';
-import { need } from '@/server/env';
 import { checkStuck, finishRecordings } from '@/server/recordings';
 
 export const maxDuration = 300;
@@ -13,8 +12,9 @@ export const maxDuration = 300;
 export async function GET(req: Request) {
   try {
     const given = Buffer.from(req.headers.get('authorization') ?? '');
-    const want = Buffer.from(`Bearer ${need('CRON_SECRET')}`);
-    if (given.length !== want.length || !crypto.timingSafeEqual(given, want)) throw new AppError('signed_out');
+    const key = await rpc<string | null>('meet_private_get', { k: 'timer' }); // made by supabase/cron.sql
+    const want = Buffer.from(`Bearer ${key}`);
+    if (!key || given.length !== want.length || !crypto.timingSafeEqual(given, want)) throw new AppError('signed_out');
     const t = await rpc<{ closeRooms: (string | null)[]; stuckRecordings: { id: string; provider: string | null }[] }>('meet_tick');
     for (const r of t.closeRooms) if (r) await closeRoom(r);
     await checkStuck(t.stuckRecordings);

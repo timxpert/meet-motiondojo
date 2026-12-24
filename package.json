@@ -9,8 +9,7 @@
     "start": "next start",
     "typecheck": "next typegen && tsc --noEmit",
     "test": "tsx --tsconfig tests/tsconfig.json --test --test-concurrency=1 tests/*.test.ts",
-    "sql:parts": "tsx scripts/split-sql.ts",
-    "setup:100ms": "tsx --env-file=.env.local scripts/setup-100ms.ts"
+    "sql:parts": "tsx scripts/split-sql.ts"
   },
   "dependencies": {
     "@100mslive/hms-video-store": "0.15.4",

@@ -1305,6 +1305,29 @@ language sql stable security definer set search_path = public as $$
   select jsonb_build_object('student_id', student_id, 'banned', banned) from public.enrolments where lower(email) = lower(mail) limit 1
 $$;
 
+-- Small things the server works out once and keeps, such as the video
+-- template's id and the timer's key. Only the server can read them.
+create table if not exists public.meet_private (
+  key   text primary key,
+  value text not null
+);
+alter table public.meet_private enable row level security;
+revoke all on public.meet_private from anon, authenticated;
+grant all on public.meet_private to service_role;
+
+create or replace function public.meet_private_get(k text) returns text
+language sql stable security definer set search_path = public as $$
+  select value from public.meet_private where key = k
+$$;
+
+-- Keeps the first value if two servers get here together, and returns the one kept
+create or replace function public.meet_private_keep(k text, v text) returns text
+language plpgsql security definer set search_path = public as $$
+begin
+  insert into public.meet_private (key, value) values (k, v) on conflict (key) do nothing;
+  return (select value from public.meet_private where key = k);
+end $$;
+
 -- Supabase lets anyone call new functions by default. Close all of these.
 do $$
 declare f record;

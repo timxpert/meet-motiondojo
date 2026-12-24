@@ -9,8 +9,8 @@ import { settle } from './next/server';
 
 const r2 = await fakeR2();
 Object.assign(process.env, {
-  MEET_SESSION_SECRET: 'test-secret-test-secret-test-secret', APP_URL: 'https://meet.test', CRON_SECRET: 'cron',
-  R2_HOST: r2.url, R2_ACCOUNT_ID: 'a', R2_ACCESS_KEY_ID: 'k', R2_SECRET_ACCESS_KEY: 's', R2_MEET_BUCKET: 'md-meet',
+  SUPABASE_SERVICE_ROLE_KEY: 'test-key', APP_URL: 'https://meet.test',
+  R2_HOST: r2.url, R2_ACCOUNT_ID: 'a', R2_ACCESS_KEY_ID: 'k', R2_SECRET_ACCESS_KEY: 's',
 });
 const { db, sql, member } = freshDb('meet_server_test');
 const { deps } = await import('../src/server/deps');
@@ -325,6 +325,8 @@ test('a class with a working instructor stays open even when no webhooks arrive'
 
 test('the timer needs its secret', async () => {
   const call = (auth: string) => routes.cron.GET(new Request('https://meet.test/api/cron', { headers: { authorization: auth } }));
+  assert.equal((await call('Bearer null')).status, 401); // cron.sql not run yet
+  await sql(`insert into meet_private values ('timer', 'cron')`);
   assert.equal((await call('Bearer nope')).status, 401);
   await sql(`update meet_deliveries set sent_at = now()`); // no phones or inboxes in this test
   assert.equal((await call('Bearer cron')).status, 200);

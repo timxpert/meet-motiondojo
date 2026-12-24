@@ -302,3 +302,11 @@ test('dashboards and figures load for each role', async () => {
   const people = await rpc<{ items: { role: string }[] }>('meet_people', { actor: ada, q: '', want: '', page: 1 });
   assert.ok(people.items.every((p) => p.role === 'student'));
 });
+
+test('the server’s own notes: the first value wins, and browsers cannot read them', async () => {
+  assert.equal(await rpc('meet_private_get', { k: 'x' }), null);
+  assert.equal(await rpc('meet_private_keep', { k: 'x', v: 'one' }), 'one');
+  assert.equal(await rpc('meet_private_keep', { k: 'x', v: 'two' }), 'one');
+  assert.notEqual(await code(as('anon')('meet_private_get', { k: 'x' })), 'ok');
+  assert.match(await sql(`set role anon; select value from meet_private`).catch((e) => String(e.stderr)), /permission denied/);
+});
