@@ -21,7 +21,7 @@ export default async function DashboardPage() {
     <Shell me={me}>
       <PageHead title={`Welcome, ${me.name.split(' ')[0]}`} />
       <div className="mb-8 flex flex-wrap gap-3">
-        {me.role !== 'student' && <><StartNow name={me.name.split(' ')[0]} /><Link href="/classes/schedule" className={buttonVariants({ variant: 'outline', size: 'lg' })}>Schedule</Link></>}
+        {me.role !== 'student' && <><StartNow /><Link href="/classes/schedule" className={buttonVariants({ variant: 'outline', size: 'lg' })}>Schedule</Link></>}
         <JoinBox />
       </div>
       <div className="space-y-5">

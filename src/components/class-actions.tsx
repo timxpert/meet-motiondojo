@@ -9,7 +9,7 @@ import { Confirm } from './ui/dialog';
 import { Input, Problem } from './ui/form';
 
 /** Starts a class on the spot and goes straight into its room */
-export function StartNow({ name }: { name: string }) {
+export function StartNow() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const go = async () => {
@@ -17,7 +17,7 @@ export function StartNow({ name }: { name: string }) {
     setError('');
     try {
       const c = await api<{ slug: string }>('classes', 'POST', {
-        instant: true, title: `${name}’s class`, startsAt: new Date().toISOString(), durationMin: 60, audience: 'all', waitingRoom: false, guestsAllowed: true, recordingEnabled: true,
+        instant: true, title: 'Dojo’s Meet', startsAt: new Date().toISOString(), durationMin: 60, audience: 'all', waitingRoom: false, guestsAllowed: true,
       });
       location.href = `/room/${c.slug}?start=1`;
     } catch (e) {

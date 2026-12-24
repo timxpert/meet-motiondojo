@@ -20,12 +20,6 @@ export async function record(rid: string, classId: string, roomId: string) {
     await rpc('meet_recording_fail', { rid, reason: 'The recorder couldn’t start.' });
   }
 }
-/** The recording every class gets, unless it's switched off or already happened */
-export async function autoRecord(classId: string, roomId: string) {
-  const rid = await rpc<string | null>('meet_recording_auto', { cid: classId });
-  if (rid) await record(rid, classId, roomId);
-}
-
 type Job = { id: string; classId: string; url: string | null; provider: string | null; bytes: number | null; uploadId: string | null; parts: string[] };
 const PART = 16 * 1024 * 1024;
 const LOCK = 120; // seconds; renewed after every piece

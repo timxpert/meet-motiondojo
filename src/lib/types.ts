@@ -2,7 +2,7 @@ export type ClassStatus = 'scheduled' | 'live' | 'ended' | 'cancelled';
 export type Person = { id: string; name: string; avatar?: string | null; bio?: string };
 export type ClassCard = {
   id: string; slug: string; title: string; description: string; startsAt: string; durationMin: number; phase: number | null;
-  status: ClassStatus; startedAt: string | null; endedAt: string | null; waitingRoom: boolean; recordingEnabled: boolean;
+  status: ClassStatus; startedAt: string | null; endedAt: string | null; waitingRoom: boolean; recorded: boolean;
   instant: boolean; instructor: Person | null;
 };
 export type RecordingStatus = 'requested' | 'recording' | 'processing' | 'ready' | 'failed';
@@ -22,7 +22,7 @@ export type Media = { mic: boolean; cam: boolean; screen: boolean };
 export type Entry = {
   state: 'waiting' | 'in' | 'rejected' | 'removed' | 'over' | 'full';
   class: ClassCard; participant: string; name: string; photo: string | null; kind: 'host' | 'student' | 'guest'; started: boolean;
-  media: Media; classMedia: Media; chatOpen: boolean; recording: boolean; token: string | null;
+  media: Media; classMedia: Media; chatOpen: boolean; recording: boolean; canRecord: boolean; spentS: number; token: string | null;
 };
 /** Names and photos from Connect, by participant id */
 export type Faces = Record<string, { name: string; photo: string | null }>;

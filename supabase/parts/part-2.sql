@@ -1,10 +1,19 @@
 -- Motion Dojo Meet, part 2 of 5
+create or replace function public.meet_manage(actor uuid, cid uuid) returns public.meet_classes
+language plpgsql stable security definer set search_path = public as $$
+declare c public.meet_classes;
+begin
+select * into c from public.meet_classes where id = cid;
+if not found or not public.meet_can_attend(actor, cid) then raise exception 'not_found'; end if;
+if not public.meet_can_manage(actor, cid) then raise exception 'not_allowed'; end if;
+return c;
+end $$;
 create or replace function public.meet_card(c public.meet_classes) returns jsonb
 language sql stable security definer set search_path = public as $$
 select jsonb_build_object(
 'id', c.id, 'slug', c.slug, 'title', c.title, 'description', c.description, 'startsAt', c.starts_at,
 'durationMin', c.duration_min, 'phase', c.phase, 'status', c.status, 'startedAt', c.started_at, 'endedAt', c.ended_at,
-'waitingRoom', c.waiting_room, 'recordingEnabled', c.recording_enabled,
+'waitingRoom', c.waiting_room, 'recorded', exists (select 1 from public.meet_recordings r where r.class_id = c.id and r.status in ('processing', 'ready')),
 'instant', c.instant,
 'instructor', (select jsonb_build_object('id', p.id, 'name', p.name, 'avatar', p.avatar_url, 'bio', p.bio)
 from public.profiles p where p.id = c.instructor_id))
@@ -91,7 +100,6 @@ audience = coalesce(d ->> 'audience', 'all'),
 audience_phases = array(select jsonb_array_elements_text(coalesce(d -> 'audiencePhases', '[]'))::smallint),
 waiting_room = coalesce((d ->> 'waitingRoom')::boolean, false),
 guests_allowed = coalesce((d ->> 'guestsAllowed')::boolean, true),
-recording_enabled = coalesce((d ->> 'recordingEnabled')::boolean, cfg.recording_enabled),
 objectives = array(select jsonb_array_elements_text(coalesce(d -> 'objectives', '[]'))),
 resources = coalesce(d -> 'resources', '[]'),
 reminded_at = case when starts_at <> (d ->> 'startsAt')::timestamptz then null else reminded_at end,
@@ -184,8 +192,7 @@ declare r text := public.meet_need(actor, 'admin', 'instructor');
 begin
 return jsonb_build_object(
 'instructors', (select coalesce(jsonb_agg(jsonb_build_object('id', id, 'name', name) order by name), '[]') from public.profiles
-where (is_sensei or id in (select user_id from public.meet_roles)) and (r = 'admin' or id = actor)),
-'recordingDefault', (select recording_enabled from public.meet_settings where id = 1));
+where (is_sensei or id in (select user_id from public.meet_roles)) and (r = 'admin' or id = actor)));
 end $$;
 drop function if exists public.meet_invite_create(uuid, uuid, text, text, text, int, int, text);
 drop function if exists public.meet_invite_list(uuid, uuid);

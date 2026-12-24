@@ -20,7 +20,7 @@ export function RolePicker({ id, role, name, fixed }: { id: string; role: string
   return <><Select aria-label={`Role for ${name}`} className="h-10 w-36" value={value} onChange={(e) => change(e.target.value)}><option value="student">Student</option><option value="instructor">Instructor</option><option value="admin">Admin</option></Select><Problem className="mt-1.5">{error}</Problem></>;
 }
 
-export type Settings = { max_participants: number; student_mic: boolean; student_cam: boolean; student_screen: boolean; chat_open: boolean; recording_enabled: boolean; reminder_minutes: number; monthly_minutes: number; block_over_budget: boolean };
+export type Settings = { max_participants: number; student_mic: boolean; student_cam: boolean; student_screen: boolean; chat_open: boolean; reminder_minutes: number; monthly_minutes: number; block_over_budget: boolean };
 export function SettingsForm({ initial }: { initial: Settings }) {
   const [s, setS] = useState(initial);
   const [note, setNote] = useState('');
@@ -35,7 +35,6 @@ export function SettingsForm({ initial }: { initial: Settings }) {
         <Switch label="Student cameras" checked={s.student_cam} onChange={(v) => set({ student_cam: v })} />
         <Switch label="Student screen sharing" checked={s.student_screen} onChange={(v) => set({ student_screen: v })} />
         <Switch label="Chat" checked={s.chat_open} onChange={(v) => set({ chat_open: v })} />
-        <Switch label="Recording" checked={s.recording_enabled} onChange={(v) => set({ recording_enabled: v })} />
       </Panel>
       <Panel className="grid gap-5 sm:grid-cols-2">
         <Field label="Class size limit"><Input min={2} max={2500} {...num('max_participants')} /></Field>

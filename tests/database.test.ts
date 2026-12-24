@@ -222,10 +222,11 @@ test('the same webhook twice changes nothing the second time', async () => {
 
 test('recording: one at a time, and nothing is ready until the saved file is confirmed', async () => {
   const c = await live(ada);
-  const ids = (await Promise.all([1, 2, 3].map(() => rpc<string | null>('meet_recording_auto', { cid: c.id })))).filter(Boolean);
+  const ids = (await Promise.all([1, 2, 3].map(() => rpc<string | null>('meet_recording_request', { actor: sensei, cid: c.id })))).filter(Boolean);
   assert.equal(ids.length, 1);
   const id = ids[0]!;
-  assert.equal(await rpc('meet_recording_request', { actor: ada, cid: c.id }), null);
+  assert.equal(await code(rpc('meet_recording_request', { actor: ada, cid: c.id })), 'not_allowed'); // teaches the class, but isn't an admin
+  assert.equal(await code(rpc('meet_recording_request', { actor: s1, cid: c.id })), 'not_allowed');
   const status = async () => (await rpc<{ status: string }>('meet_recording_get', { actor: sensei, rid: id })).status;
   assert.equal(await status(), 'requested');
   await event(c, 'rec_started', { recording: ['b1'] });
@@ -241,7 +242,7 @@ test('recording: one at a time, and nothing is ready until the saved file is con
 
 test('recordings are for admins only: not students, not the instructor who taught the class', async () => {
   const c = await live(ada, { title: 'Private recording' });
-  const id = (await rpc<string | null>('meet_recording_auto', { cid: c.id }))!;
+  const id = (await rpc<string | null>('meet_recording_request', { actor: sensei, cid: c.id }))!;
   await event(c, 'rec_finished', { recording: ['pr'], url: 'u', seconds: 60, bytes: 100 });
   await rpc('meet_copy_done', { rid: id, key: 'recordings/pr.mp4', bytes: 100 });
   for (const a of [s1, ada]) {
@@ -256,16 +257,33 @@ test('recordings are for admins only: not students, not the instructor who taugh
   assert.deepEqual([await told(sensei), await told(s1), await told(ada)], [true, false, false]);
 });
 
-test('a failed recording is tried again when the instructor reconnects; a stopped one is not', async () => {
+test('nothing is recorded until an admin asks, and people are told only while it runs', async () => {
   const c = await live(ada);
   const k = await knock(ada, c.id);
-  const first = await rpc<string>('meet_recording_auto', { cid: c.id });
+  assert.deepEqual(await event(c, 'joined', { person: k.participant, peer: 'rh1', joinedAt: new Date().toISOString() }), {});
+  const see = async (a: string) => (await knock(a, c.id)) as unknown as { recording: boolean; canRecord: boolean };
+  assert.deepEqual([(await see(ada)).canRecord, (await see(sensei)).canRecord, (await see(s1)).canRecord], [false, true, false]);
+  assert.equal((await see(s1)).recording, false);
+  const recorded = async () => (await rpc<{ recorded: boolean }>('meet_class_get', { actor: s1, ref: c.id })).recorded;
+  assert.equal(await recorded(), false);
+  await rpc('meet_recording_request', { actor: sensei, cid: c.id });
+  await event(c, 'rec_started', { recording: ['z'] });
+  assert.equal((await see(s1)).recording, true);
   await event(c, 'rec_failed', { recording: ['z'], reason: 'Browser crashed' });
-  assert.equal((await event(c, 'joined', { person: k.participant, peer: 'host1', joinedAt: new Date().toISOString() })).record, c.id);
-  const second = await rpc<string>('meet_recording_auto', { cid: c.id });
-  assert.ok(second && second !== first);
+  assert.equal((await see(s1)).recording, false);
+  assert.ok(await rpc('meet_recording_request', { actor: sensei, cid: c.id })); // and again, whenever they like
   await event(c, 'rec_finished', { recording: ['y'], url: 'u', seconds: 5, bytes: 5 });
-  assert.equal(await rpc('meet_recording_auto', { cid: c.id }), null);
+  assert.equal(await recorded(), true);
+});
+
+test('coming back to a class carries on from the time already spent', async () => {
+  const c = await live(ada);
+  const k = await knock(s1, c.id);
+  const ago = (m: number) => new Date(Date.now() - m * 60_000).toISOString();
+  assert.equal((k as unknown as { spentS: number }).spentS, 0);
+  await event(c, 'joined', { person: k.participant, peer: 'back1', joinedAt: ago(30) });
+  await event(c, 'left', { person: k.participant, peer: 'back1', joinedAt: ago(30), at: ago(10) });
+  assert.equal(((await knock(s1, c.id)) as unknown as { spentS: number }).spentS, 1200);
 });
 
 test('ending a class closes attendance, guest links and the door', async () => {

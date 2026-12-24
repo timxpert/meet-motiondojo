@@ -9,10 +9,9 @@ import type { Peer } from '@/video';
 
 export type Waiting = { id: string; name: string; photo: string | null; kind: string };
 export type HostTools = {
-  waiting: Waiting[]; media: Media; chatOpen: boolean; guests: boolean; recording: 'off' | 'starting' | 'on' | 'failed';
+  waiting: Waiting[]; media: Media; chatOpen: boolean; guests: boolean;
   decide: (id: string | null, d: 'admitted' | 'rejected') => void; remove: (p: Peer) => void; mute: (p: Peer) => void; muteAll: () => void; lower: (p: Peer) => void;
   allowAll: (m: Partial<Media>) => void; allowOne: (p: Peer, m: Partial<Media>) => void; setChat: (open: boolean) => void; setGuests: (on: boolean) => void;
-  record: (on: boolean) => void;
 };
 
 function Row({ p, tools }: { p: Peer; tools: HostTools | null }) {
@@ -76,9 +75,6 @@ export function People({ peers, tools }: { peers: Peer[]; tools: HostTools | nul
             <Switch dark label="Screen sharing" checked={tools.media.screen} onChange={(on) => tools.allowAll({ screen: on })} />
             <Switch dark label="Chat" checked={tools.chatOpen} onChange={tools.setChat} />
             <Switch dark label="Guests" checked={tools.guests} onChange={tools.setGuests} />
-          </section>
-          <section>
-            <Button variant="panel" className="w-full" disabled={tools.recording === 'starting'} onClick={() => tools.record(tools.recording !== 'on')}>{tools.recording === 'on' ? 'Stop recording' : tools.recording === 'failed' ? 'Try recording again' : tools.recording === 'starting' ? 'Recording is starting' : 'Start recording'}</Button>
           </section>
         </>
       )}

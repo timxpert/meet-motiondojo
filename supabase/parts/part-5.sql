@@ -62,15 +62,15 @@ create or replace function public.meet_settings_get(actor uuid) returns jsonb
 language plpgsql stable security definer set search_path = public as $$
 begin
 perform public.meet_need(actor, 'admin');
-return (select to_jsonb(s) - 'id' - 'updated_at' from public.meet_settings s where id = 1);
+return (select to_jsonb(s) - 'id' - 'updated_at' - 'recording_enabled' from public.meet_settings s where id = 1);
 end $$;
 create or replace function public.meet_settings_save(actor uuid, d jsonb) returns void
 language plpgsql security definer set search_path = public as $$
 begin
 perform public.meet_need(actor, 'admin');
 update public.meet_settings s set
-(max_participants, student_mic, student_cam, student_screen, chat_open, recording_enabled, reminder_minutes, monthly_minutes, block_over_budget, minute_rate, recording_rate, updated_at)
-= (select n.max_participants, n.student_mic, n.student_cam, n.student_screen, n.chat_open, n.recording_enabled, n.reminder_minutes, n.monthly_minutes, n.block_over_budget, n.minute_rate, n.recording_rate, now()
+(max_participants, student_mic, student_cam, student_screen, chat_open, reminder_minutes, monthly_minutes, block_over_budget, minute_rate, recording_rate, updated_at)
+= (select n.max_participants, n.student_mic, n.student_cam, n.student_screen, n.chat_open, n.reminder_minutes, n.monthly_minutes, n.block_over_budget, n.minute_rate, n.recording_rate, now()
 from jsonb_populate_record(s, d) n) where id = 1;
 perform public.meet_log(actor, 'Changed settings', '');
 end $$;

@@ -34,7 +34,7 @@ create table if not exists public.meet_settings (
   student_cam        boolean not null default true,
   student_screen     boolean not null default false,
   chat_open          boolean not null default true,
-  recording_enabled  boolean not null default true,
+  recording_enabled  boolean not null default true,       -- no longer used: an admin starts recordings by hand
   reminder_minutes   int not null default 30 check (reminder_minutes between 5 and 1440),
   monthly_minutes    int not null default 40000 check (monthly_minutes >= 0),
   block_over_budget  boolean not null default false,
@@ -58,7 +58,7 @@ create table if not exists public.meet_classes (
   waiting_room      boolean not null default false,
   instant           boolean not null default false,        -- started on the spot: shared by link, nobody is alerted
   guests_allowed    boolean not null default true,
-  recording_enabled boolean not null default true,
+  recording_enabled boolean not null default true, -- no longer used
   objectives        text[] not null default '{}' check (cardinality(objectives) <= 12),
   resources         jsonb not null default '[]'::jsonb check (jsonb_typeof(resources) = 'array'),
   media             jsonb not null default '{"mic": true, "cam": true, "screen": false}'::jsonb,
@@ -357,7 +357,7 @@ language sql stable security definer set search_path = public as $$
   select jsonb_build_object(
     'id', c.id, 'slug', c.slug, 'title', c.title, 'description', c.description, 'startsAt', c.starts_at,
     'durationMin', c.duration_min, 'phase', c.phase, 'status', c.status, 'startedAt', c.started_at, 'endedAt', c.ended_at,
-    'waitingRoom', c.waiting_room, 'recordingEnabled', c.recording_enabled,
+    'waitingRoom', c.waiting_room, 'recorded', exists (select 1 from public.meet_recordings r where r.class_id = c.id and r.status in ('processing', 'ready')),
     'instant', c.instant,
     'instructor', (select jsonb_build_object('id', p.id, 'name', p.name, 'avatar', p.avatar_url, 'bio', p.bio)
                    from public.profiles p where p.id = c.instructor_id))
@@ -459,7 +459,6 @@ begin
     audience_phases = array(select jsonb_array_elements_text(coalesce(d -> 'audiencePhases', '[]'))::smallint),
     waiting_room = coalesce((d ->> 'waitingRoom')::boolean, false),
     guests_allowed = coalesce((d ->> 'guestsAllowed')::boolean, true),
-    recording_enabled = coalesce((d ->> 'recordingEnabled')::boolean, cfg.recording_enabled),
     objectives = array(select jsonb_array_elements_text(coalesce(d -> 'objectives', '[]'))),
     resources = coalesce(d -> 'resources', '[]'),
     reminded_at = case when starts_at <> (d ->> 'startsAt')::timestamptz then null else reminded_at end,
@@ -563,8 +562,7 @@ declare r text := public.meet_need(actor, 'admin', 'instructor');
 begin
   return jsonb_build_object(
     'instructors', (select coalesce(jsonb_agg(jsonb_build_object('id', id, 'name', name) order by name), '[]') from public.profiles
-                    where (is_sensei or id in (select user_id from public.meet_roles)) and (r = 'admin' or id = actor)),
-    'recordingDefault', (select recording_enabled from public.meet_settings where id = 1));
+                    where (is_sensei or id in (select user_id from public.meet_roles)) and (r = 'admin' or id = actor)));
 end $$;
 
 -- --------------------------------------------------------- Joining link
@@ -706,6 +704,8 @@ begin
   return jsonb_build_object('state', state, 'class', public.meet_card(c), 'participant', p.id, 'name', p.name, 'kind', p.kind,
     'photo', (select avatar_url from public.profiles where id = p.user_id), 'started', c.status = 'live', 'media', public.meet_media(c, p), 'chatOpen', c.chat_open, 'classMedia', c.media,
     'recording', exists (select 1 from public.meet_recordings r where r.class_id = c.id and r.status = 'recording'),
+    'canRecord', p.kind = 'host' and public.meet_role(p.user_id) = 'admin',
+    'spentS', coalesce((select seconds from public.meet_attended a where a.participant_id = p.id), 0),
     'roomId', case when state = 'in' then c.room_id end);
 end $$;
 
@@ -746,7 +746,7 @@ begin
     if not c.instant then perform public.meet_notify_class(cid, 'live', 'Live now: ' || c.title, 'Tap to join.', '/room/' || c.slug); end if;
     perform public.meet_log(actor, 'Started a class', c.title);
   end if;
-  return jsonb_build_object('roomId', c.room_id, 'first', first, 'record', c.recording_enabled);
+  return jsonb_build_object('roomId', c.room_id, 'first', first);
 end $$;
 
 create or replace function public.meet_class_close(cid uuid, at_ timestamptz) returns jsonb
@@ -870,25 +870,22 @@ create or replace function public.meet_recording_request(actor uuid, cid uuid) r
 language plpgsql security definer set search_path = public as $$
 declare c public.meet_classes := public.meet_manage(actor, cid); rid uuid;
 begin
+  perform public.meet_need(actor, 'admin');
   if c.status <> 'live' then raise exception 'not_live'; end if;
   insert into public.meet_recordings (class_id) values (cid)
   on conflict (class_id) where status in ('requested', 'recording') do nothing returning id into rid;
   return rid;
 end $$;
 
--- The automatic recording, asked for each time the instructor connects. Only
--- the first one counts: it isn't restarted after someone stops it, but it is
--- tried again (up to 3 times) after a failure.
-create or replace function public.meet_recording_auto(cid uuid) returns uuid
-language plpgsql security definer set search_path = public as $$
-declare rid uuid;
+-- Replaced: classes used to be recorded by themselves
+drop function if exists public.meet_recording_auto(uuid);
+
+-- For stopping one. Only admins record.
+create or replace function public.meet_recording_room(actor uuid, cid uuid) returns text
+language plpgsql stable security definer set search_path = public as $$
 begin
-  if not exists (select 1 from public.meet_classes where id = cid and status = 'live' and recording_enabled)
-     or exists (select 1 from public.meet_recordings where class_id = cid and status <> 'failed')
-     or (select count(*) from public.meet_recordings where class_id = cid) >= 3 then return null; end if;
-  insert into public.meet_recordings (class_id) values (cid)
-  on conflict (class_id) where status in ('requested', 'recording') do nothing returning id into rid;
-  return rid;
+  perform public.meet_need(actor, 'admin');
+  return (select room_id from public.meet_classes where id = cid);
 end $$;
 
 create or replace function public.meet_recording_accepted(rid uuid, provider text) returns void
@@ -1095,7 +1092,7 @@ end $$;
 -- e (already checked and simplified by the server's video adapter):
 --   { id, type: joined|left|closed|rec_started|rec_finished|rec_failed, room,
 --     person (participant id), peer, at, joinedAt, recording [ids], url, seconds, bytes, began, stopped, reason }
--- Returns what the server should do next: { removePeer, record, copy }
+-- Returns what the server should do next: { removePeer, copy }
 create or replace function public.meet_event(e jsonb) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare c public.meet_classes; p public.meet_participants; rid uuid; out_ jsonb := '{}';
@@ -1114,8 +1111,6 @@ begin
     on conflict (peer_id) do update set left_at = coalesce(excluded.left_at, meet_attendance.left_at);
     if e ->> 'type' = 'joined' and (p.admission <> 'admitted' or c.status <> 'live') then
       out_ := jsonb_build_object('removePeer', e ->> 'peer', 'room', c.room_id);
-    elsif e ->> 'type' = 'joined' and p.kind = 'host' then
-      out_ := jsonb_build_object('record', c.id);
     end if;
 
   elsif e ->> 'type' = 'closed' then
@@ -1239,7 +1234,7 @@ create or replace function public.meet_settings_get(actor uuid) returns jsonb
 language plpgsql stable security definer set search_path = public as $$
 begin
   perform public.meet_need(actor, 'admin');
-  return (select to_jsonb(s) - 'id' - 'updated_at' from public.meet_settings s where id = 1);
+  return (select to_jsonb(s) - 'id' - 'updated_at' - 'recording_enabled' from public.meet_settings s where id = 1);
 end $$;
 
 create or replace function public.meet_settings_save(actor uuid, d jsonb) returns void
@@ -1247,8 +1242,8 @@ language plpgsql security definer set search_path = public as $$
 begin
   perform public.meet_need(actor, 'admin');
   update public.meet_settings s set
-    (max_participants, student_mic, student_cam, student_screen, chat_open, recording_enabled, reminder_minutes, monthly_minutes, block_over_budget, minute_rate, recording_rate, updated_at)
-    = (select n.max_participants, n.student_mic, n.student_cam, n.student_screen, n.chat_open, n.recording_enabled, n.reminder_minutes, n.monthly_minutes, n.block_over_budget, n.minute_rate, n.recording_rate, now()
+    (max_participants, student_mic, student_cam, student_screen, chat_open, reminder_minutes, monthly_minutes, block_over_budget, minute_rate, recording_rate, updated_at)
+    = (select n.max_participants, n.student_mic, n.student_cam, n.student_screen, n.chat_open, n.reminder_minutes, n.monthly_minutes, n.block_over_budget, n.minute_rate, n.recording_rate, now()
        from jsonb_populate_record(s, d) n) where id = 1;
   perform public.meet_log(actor, 'Changed settings', '');
 end $$;

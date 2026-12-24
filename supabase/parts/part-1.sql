@@ -13,7 +13,7 @@ student_mic        boolean not null default true,
 student_cam        boolean not null default true,
 student_screen     boolean not null default false,
 chat_open          boolean not null default true,
-recording_enabled  boolean not null default true,
+recording_enabled  boolean not null default true,       -- no longer used: an admin starts recordings by hand
 reminder_minutes   int not null default 30 check (reminder_minutes between 5 and 1440),
 monthly_minutes    int not null default 40000 check (monthly_minutes >= 0),
 block_over_budget  boolean not null default false,
@@ -36,7 +36,7 @@ audience_phases   smallint[] not null default '{}',
 waiting_room      boolean not null default false,
 instant           boolean not null default false,        -- started on the spot: shared by link, nobody is alerted
 guests_allowed    boolean not null default true,
-recording_enabled boolean not null default true,
+recording_enabled boolean not null default true, -- no longer used
 objectives        text[] not null default '{}' check (cardinality(objectives) <= 12),
 resources         jsonb not null default '[]'::jsonb check (jsonb_typeof(resources) = 'array'),
 media             jsonb not null default '{"mic": true, "cam": true, "screen": false}'::jsonb,
@@ -270,15 +270,6 @@ end
 else false end
 from public.meet_classes c where c.id = cid), false)
 $$;
-create or replace function public.meet_manage(actor uuid, cid uuid) returns public.meet_classes
-language plpgsql stable security definer set search_path = public as $$
-declare c public.meet_classes;
-begin
-select * into c from public.meet_classes where id = cid;
-if not found or not public.meet_can_attend(actor, cid) then raise exception 'not_found'; end if;
-if not public.meet_can_manage(actor, cid) then raise exception 'not_allowed'; end if;
-return c;
-end $$;
 do $$
 declare t text;
 begin

@@ -1,8 +1,8 @@
 import { AppError } from './errors';
 import { deps, rpc } from './deps';
 import { bool, list, mediaInput, oneOf, optional, str, uuid, type Raw } from './input';
-import { later, sendAlerts } from './background';
-import { autoRecord, record } from './recordings';
+import { sendAlerts } from './background';
+import { record } from './recordings';
 import type { ClassCard, Entry } from '@/lib/types';
 import type { Media } from './video';
 
@@ -40,14 +40,9 @@ export async function command(actor: string, id: string, b: Raw): Promise<unknow
   const { video } = deps;
   const room = async () => (await rpc<string | null>('meet_room', { actor, cid: id })) ?? '';
   const peers = () => list(b.peers, 10, (v) => str(v, 80, 1));
-  switch (oneOf(b.type, 'start', 'arrived', 'end', 'cancel', 'record', 'stop-recording', 'allow', 'decide', 'chat', 'guests')) {
+  switch (oneOf(b.type, 'start', 'end', 'cancel', 'record', 'stop-recording', 'allow', 'decide', 'chat', 'guests')) {
     case 'start':
       return start(actor, id);
-    case 'arrived': {
-      // The instructor is connected. The provider's webhook says so too; whichever comes first starts the recording.
-      const roomId = await room();
-      return later('recording', () => autoRecord(id, roomId));
-    }
     case 'end': {
       const c = await rpc<{ roomId: string } | null>('meet_class_end', { actor, cid: id });
       if (c) await closeRoom(c.roomId);
@@ -62,7 +57,7 @@ export async function command(actor: string, id: string, b: Raw): Promise<unknow
       return;
     }
     case 'stop-recording':
-      return video.stopRecording(await room());
+      return video.stopRecording((await rpc<string | null>('meet_recording_room', { actor, cid: id })) ?? '');
     case 'allow': {
       const pid = optional(b.participant, uuid);
       const patch = mediaInput(b.media);

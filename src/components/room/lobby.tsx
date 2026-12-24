@@ -4,17 +4,18 @@ import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Avatar } from '@/components/ui/bits';
+import { duration } from '@/lib/format';
 import { When } from '@/components/when';
 import type { Entry } from '@/lib/types';
 
 export type Wants = { mic: boolean; cam: boolean };
 
-const Over = ({ title, home, action }: { title: string; home: boolean; action?: React.ReactNode }) => (
-  <div className="mx-auto max-w-md text-center"><h1 className="mb-6">{title}</h1><div className="flex flex-wrap justify-center gap-2.5">{action}{home && <Link href="/dashboard" className={buttonVariants({ variant: 'dark' })}>Dashboard</Link>}</div></div>
+const Over = ({ title, spent = 0, home, action }: { title: string; spent?: number; home: boolean; action?: React.ReactNode }) => (
+  <div className="mx-auto max-w-md text-center"><h1>{title}</h1>{spent > 0 && <p className="mt-1 text-on-dark-muted">{duration(spent)} in class</p>}<div className="mt-6 flex flex-wrap justify-center gap-2.5">{action}{home && <Link href="/dashboard" className={buttonVariants({ variant: 'dark' })}>Dashboard</Link>}</div></div>
 );
 
 /** Before the room: check the camera, wait for the instructor, or hear why you can't come in */
-export function Lobby({ entry, ready, busy, onStart, onReady, recording }: { entry: Entry; ready: boolean; busy: boolean; onStart: (w: Wants) => void; onReady: (w: Wants) => void; recording: boolean }) {
+export function Lobby({ entry, ready, busy, onStart, onReady, spent }: { entry: Entry; ready: boolean; busy: boolean; onStart: (w: Wants) => void; onReady: (w: Wants) => void; spent: number }) {
   // Off to begin with: joining quietly is the safe choice in a class of 100
   const [mic, setMic] = useState(false);
   const [cam, setCam] = useState(false);
@@ -45,7 +46,7 @@ export function Lobby({ entry, ready, busy, onStart, onReady, recording }: { ent
   }, [cam]);
 
   const home = entry.kind !== 'guest';
-  if (entry.state === 'over') return <Over title={c.status === 'cancelled' ? 'Class cancelled' : 'Class ended'} home={home} action={home && <Link href={`/classes/${c.slug}`} className={buttonVariants()}>Class page</Link>} />;
+  if (entry.state === 'over') return <Over title={c.status === 'cancelled' ? 'Class cancelled' : 'Class ended'} spent={spent} home={home} action={home && <Link href={`/classes/${c.slug}`} className={buttonVariants()}>Class page</Link>} />;
   if (entry.state === 'removed') return <Over title="You were removed" home={home} />;
   if (entry.state === 'rejected') return <Over title="You weren’t let in" home={home} />;
 
@@ -75,7 +76,7 @@ export function Lobby({ entry, ready, busy, onStart, onReady, recording }: { ent
         {host && !entry.started ? <Button variant="light" size="lg" className="w-full sm:w-auto" disabled={busy} onClick={() => onStart(wants)}>{busy ? 'Starting…' : 'Start'}</Button>
           : ready && waiting ? null
           : <Button variant="light" size="lg" className="w-full sm:w-auto" disabled={busy} onClick={() => onReady(wants)}>{busy ? 'Joining…' : 'Join'}</Button>}
-        {recording && <p className="mt-5 text-sm text-on-dark-muted">This class is recorded</p>}
+        {entry.recording && <p className="mt-5 text-sm text-on-dark-muted">This class is being recorded</p>}
       </div>
     </div>
   );

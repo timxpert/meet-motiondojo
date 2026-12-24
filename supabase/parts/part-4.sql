@@ -163,8 +163,6 @@ values (e ->> 'peer', c.id, p.id, (e ->> 'joinedAt')::timestamptz, case when e -
 on conflict (peer_id) do update set left_at = coalesce(excluded.left_at, meet_attendance.left_at);
 if e ->> 'type' = 'joined' and (p.admission <> 'admitted' or c.status <> 'live') then
 out_ := jsonb_build_object('removePeer', e ->> 'peer', 'room', c.room_id);
-elsif e ->> 'type' = 'joined' and p.kind = 'host' then
-out_ := jsonb_build_object('record', c.id);
 end if;
 elsif e ->> 'type' = 'closed' then
 update public.meet_attendance set left_at = greatest(joined_at, (e ->> 'at')::timestamptz) where class_id = c.id and left_at is null;

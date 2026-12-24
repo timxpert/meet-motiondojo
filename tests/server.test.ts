@@ -62,7 +62,8 @@ const teacherId = await member({ name: 'Ada', role: 'instructor' });
 const studentId = await member({ name: 'Sam', student: true, phase: 2 });
 const teacher = await Browser.as(teacherId);
 const student = await Browser.as(studentId);
-const form = (over = {}) => ({ ...aClass(), description: '', audiencePhases: [], students: [], waitingRoom: false, guestsAllowed: true, recordingEnabled: true, objectives: [], resources: [], ...over });
+const admin = await Browser.as(await member({ name: 'Grand Sensei', sensei: true }));
+const form = (over = {}) => ({ ...aClass(), description: '', audiencePhases: [], students: [], waitingRoom: false, guestsAllowed: true, objectives: [], resources: [], ...over });
 const schedule = async (over = {}) => (await teacher.send(routes.classes.POST, form(over))).json as { id: string; slug: string };
 const tell = (b: Browser, id: string, body: object) => b.send(routes.one.POST, body, { id });
 const hook = (e: object) => new Browser().send(routes.hook.POST, { id: crypto.randomUUID(), at: new Date().toISOString(), ...e }, { origin: null });
@@ -112,8 +113,11 @@ test('a class from start to finish', async () => {
   s = await student.send(routes.enter.POST, {}, { id: c.slug });
   assert.match(s.json.token, /\|m110$/); // mic and camera, no screen
 
-  // Recording starts once, however many times we hear the instructor arrived
-  await Promise.all([tell(teacher, c.id, { type: 'arrived' }), tell(teacher, c.id, { type: 'arrived' }), hook({ type: 'joined', room: 'room-' + c.id, person: t.json.participant, peer: 'pt', joinedAt: new Date().toISOString() })]);
+  // Nothing is recorded by itself. An admin starts it, and asking twice makes one.
+  await hook({ type: 'joined', room: 'room-' + c.id, person: t.json.participant, peer: 'pt', joinedAt: new Date().toISOString() });
+  assert.equal(video.named('startRecording').length, 0);
+  for (const who of [teacher, student]) for (const type of ['record', 'stop-recording']) assert.equal((await tell(who, c.id, { type })).status, 403);
+  await Promise.all([tell(admin, c.id, { type: 'record' }), tell(admin, c.id, { type: 'record' })]);
   const starts = video.named('startRecording');
   assert.equal(starts.length, 1);
 
@@ -177,7 +181,7 @@ test('a guest gets into one class, after the instructor lets them in', async () 
 const finished = async (url: string, size: number) => {
   const c = await schedule();
   await tell(teacher, c.id, { type: 'start' });
-  await tell(teacher, c.id, { type: 'arrived' });
+  await tell(admin, c.id, { type: 'record' });
   const rid = await sql(`select id from meet_recordings where class_id = '${c.id}'`);
   await db.rpc('meet_event', { e: { id: crypto.randomUUID(), type: 'rec_finished', room: 'room-' + c.id, at: new Date().toISOString(), recording: ['rec' + video.n], url, seconds: 60, bytes: size } });
   return { c, rid, status: () => sql(`select status from meet_recordings where id = '${rid}'`) };
@@ -200,7 +204,6 @@ test('a recording is copied to R2 in pieces, stops when time runs out, and carri
 });
 
 test('admins download the video or the audio; nobody else can', async () => {
-  const admin = await Browser.as(await member({ name: 'Sensei', sensei: true }));
   const file = readFileSync('tests/fixtures/class.mp4');
   const { rid, status } = await finished(await fileServer(file), file.length);
   const get = (b: Browser, type: string) => b.send(routes.download.GET, null, { id: rid, method: 'GET', query: `?type=${type}` });
@@ -224,7 +227,6 @@ test('admins download the video or the audio; nobody else can', async () => {
 });
 
 test('when the sound can’t be separated, the video is still there and the admin is told', async () => {
-  const admin = await Browser.as(await member({ name: 'Sensei Two', sensei: true }));
   const file = readFileSync('tests/fixtures/class-fragmented.mp4');
   const { rid, status } = await finished(await fileServer(file), file.length);
   await finishRecordings(60_000);
@@ -251,14 +253,14 @@ test('a recording that cannot be saved never becomes ready', async () => {
   assert.equal(await status(), 'failed');
 });
 
-test('when the recorder will not start, the class carries on and it is tried again', async () => {
+test('when the recorder will not start, the class carries on and the admin can try again', async () => {
   video.failRecording = true;
   const c = await schedule();
   await tell(teacher, c.id, { type: 'start' });
-  assert.equal((await tell(teacher, c.id, { type: 'arrived' })).status, 200);
+  assert.equal((await tell(admin, c.id, { type: 'record' })).status, 200);
   assert.equal(await sql(`select string_agg(status, ',') from meet_recordings where class_id = '${c.id}'`), 'failed');
   video.failRecording = false;
-  await tell(teacher, c.id, { type: 'arrived' });
+  await tell(admin, c.id, { type: 'record' });
   assert.equal(await sql(`select string_agg(status, ',' order by requested_at) from meet_recordings where class_id = '${c.id}'`), 'failed,requested');
   const rid = await sql(`select id from meet_recordings where class_id = '${c.id}' and status = 'requested'`);
   video.state = { status: 'finished', seconds: 9, bytes: 9 }; // its webhook got lost

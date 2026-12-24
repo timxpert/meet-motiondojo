@@ -49,7 +49,6 @@ export const classInput = (b: Raw) => ({
   students: list(b.students, 500, uuid),
   waitingRoom: bool(b.waitingRoom),
   guestsAllowed: bool(b.guestsAllowed),
-  recordingEnabled: bool(b.recordingEnabled),
   objectives: list(b.objectives, 12, (v) => str(v, 200, 1)),
   resources: list(b.resources, 20, (v) => ({ title: str((v as Raw)?.title, 120, 1), url: link((v as Raw)?.url) })),
 });

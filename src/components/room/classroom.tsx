@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type Re
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { cn } from '@/lib/cn';
+import { duration } from '@/lib/format';
 import { api, RequestError } from '@/lib/request';
 import type { ChatRow, Entry, Faces, Media } from '@/lib/types';
 import { createRoom, type LiveRoom, type Peer, type RoomState } from '@/video';
@@ -13,6 +14,7 @@ import { useFaces } from './faces';
 import { Lobby, type Wants } from './lobby';
 import { People, type HostTools, type Waiting } from './people';
 import { Stage } from './stage';
+import { Timer } from './timer';
 
 const nothing: RoomState = { status: 'idle', peers: [], can: { mic: false, cam: false, screen: false }, recording: false, soundBlocked: false };
 const canShare = () => typeof navigator !== 'undefined' && typeof navigator.mediaDevices?.getDisplayMedia === 'function';
@@ -46,10 +48,15 @@ export function Classroom({ slug, initial, guestsAllowed, startNow }: { slug: st
   const [media, setMedia] = useState<Media>(initial.classMedia);
   const [guests, setGuests] = useState(guestsAllowed);
   const [desk, setDesk] = useState<{ waiting: Waiting[]; recording: { status: string } | null }>({ waiting: [], recording: null });
+  const [since, setSince] = useState<number | null>(null);
+  const spent = useRef(initial.spentS); // seconds, brought up to date when they leave
   const [asking, setAsking] = useState(false);
-  const [shareHelp, setShareHelp] = useState(false);
   const screenRef = useRef<HTMLVideoElement>(null);
   const joining = useRef(false);
+  const stopClock = useCallback(() => setSince((at) => {
+    if (at) spent.current = Math.round((Date.now() - at) / 1000);
+    return null;
+  }), []);
   const panelNow = useRef(panel);
   panelNow.current = panel;
 
@@ -103,7 +110,9 @@ export function Classroom({ slug, initial, guestsAllowed, startNow }: { slug: st
       setChatOpen(e.chatOpen);
       setMedia(e.classMedia);
       void loadChat();
-      if (e.kind === 'host') void tell({ type: 'arrived' }).catch(() => {});
+      // Coming back carries on from the time already spent, whichever of the two knows more
+      spent.current = Math.max(spent.current, e.spentS);
+      setSince((at) => at ?? Date.now() - spent.current * 1000);
     } catch (e) {
       setNotice(e instanceof RequestError ? e.message : 'Couldn’t connect. Trying again…');
     } finally {
@@ -158,21 +167,22 @@ export function Classroom({ slug, initial, guestsAllowed, startNow }: { slug: st
   const [attempt, setAttempt] = useState(0); // goes up when a try fails, so the next one is planned
   useEffect(() => {
     if (live.status === 'in') tries.current = 0;
+    if (['ended', 'removed'].includes(live.status)) stopClock();
     if (live.status === 'ended') setEntry((e) => ({ ...e, state: 'over', class: { ...e.class, status: 'ended' } }));
     if (live.status === 'removed') setEntry((e) => ({ ...e, state: 'removed' }));
     if (live.status === 'lost' && !left) {
       const t = setTimeout(() => join({ mic: false, cam: false }).finally(() => setAttempt((n) => n + 1)), Math.min(1000 * 2 ** tries.current++, 15_000));
       return () => clearTimeout(t);
     }
-  }, [live.status, left, join, attempt]);
+  }, [live.status, left, join, attempt, stopClock]);
 
+  const look = useCallback(() => api<typeof desk>(`classes/${id}/desk`).then(setDesk, () => {}), [id]);
   useEffect(() => {
     if (!host || !here) return;
-    const look = () => api<typeof desk>(`classes/${id}/desk`).then(setDesk, () => {});
     void look();
     const t = setInterval(look, 5000);
     return () => clearInterval(t);
-  }, [host, here, id]);
+  }, [host, here, look]);
 
   // While a screen is shared, the instructor's browser saves a still of it for the recording's thumbnail
   const sharing = live.peers.some((p) => p.screen);
@@ -200,6 +210,7 @@ export function Classroom({ slug, initial, guestsAllowed, startNow }: { slug: st
     if (p === 'chat') setUnread(0);
   };
   const leave = async () => {
+    stopClock();
     setLeft(true);
     setAsking(false);
     await room?.leave().catch(() => {});
@@ -208,7 +219,7 @@ export function Classroom({ slug, initial, guestsAllowed, startNow }: { slug: st
   if (left)
     return (
       <Frame notice={notice}>
-        <div className="text-center"><h1 className="mb-6">You left</h1>
+        <div className="text-center"><h1>You left</h1><p className="mt-1 mb-6 text-on-dark-muted">{duration(spent.current)} in class</p>
           <div className="flex flex-wrap justify-center gap-2.5"><Button variant="light" onClick={() => { setLeft(false); setReady({ mic: false, cam: false }); void join({ mic: false, cam: false }); }}>Rejoin</Button>
             {entry.kind !== 'guest' && <Button variant="dark" onClick={() => (location.href = `/classes/${slug}`)}>Class page</Button>}</div></div>
       </Frame>
@@ -217,7 +228,7 @@ export function Classroom({ slug, initial, guestsAllowed, startNow }: { slug: st
   if (!here && (live.status !== 'lost' || entry.state !== 'in'))
     return (
       <Frame notice={notice}>
-        <Lobby entry={entry} ready={Boolean(ready)} busy={busy || live.status === 'connecting'} recording={entry.class.recordingEnabled}
+        <Lobby entry={entry} ready={Boolean(ready)} busy={busy || live.status === 'connecting'} spent={spent.current}
           onReady={(w) => { setReady(w); void join(w); }}
           onStart={start} />
       </Frame>
@@ -230,9 +241,9 @@ export function Classroom({ slug, initial, guestsAllowed, startNow }: { slug: st
     await room!.regroup(r.moves ?? []);
   };
   const status = desk.recording?.status;
+  const recording = live.recording || status === 'recording' ? 'on' : status === 'requested' ? 'starting' : 'off';
   const tools: HostTools | null = host ? {
     waiting: desk.waiting, media, chatOpen, guests,
-    recording: live.recording || status === 'recording' ? 'on' : status === 'requested' ? 'starting' : status === 'failed' ? 'failed' : 'off',
     decide: (pid, decision) => { setDesk((d) => ({ ...d, waiting: pid ? d.waiting.filter((w) => w.id !== pid) : [] })); run(tell({ type: 'decide', participant: pid, decision })); },
     remove: (p) => run(tell({ type: 'decide', participant: p.person, peers: [p.id], decision: 'removed' })),
     mute: (p) => run(room!.mute(p.id)),
@@ -242,7 +253,6 @@ export function Classroom({ slug, initial, guestsAllowed, startNow }: { slug: st
     allowOne: (p, m) => run(allow(m, p)),
     setChat: (on) => { setChatOpen(on); run(tell({ type: 'chat', open: on })); },
     setGuests: (on) => { setGuests(on); run(tell({ type: 'guests', allowed: on })); },
-    record: (on) => run(tell({ type: on ? 'record' : 'stop-recording' })),
   } : null;
   const hands = peers.filter((p) => p.hand && !p.me).length;
 
@@ -250,9 +260,13 @@ export function Classroom({ slug, initial, guestsAllowed, startNow }: { slug: st
     <div className="on-dark fixed inset-0 flex flex-col bg-ink text-on-dark">
       <header className="flex h-14 shrink-0 items-center gap-3 px-4">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/icon-192.png" alt="" className="size-8 rounded-lg" />
-        <h1 className="min-w-0 flex-1 truncate text-lg">{entry.class.title}</h1>
-        {(live.recording || tools?.recording === 'on') && <span role="status" className="flex items-center gap-1.5 text-sm font-semibold"><Circle className="size-3 fill-[#ff3b30] text-[#ff3b30]" aria-hidden />Recording</span>}
+        <img src="/icon-192.png" alt="" className="hidden size-8 rounded-lg sm:block" />
+        <div className="min-w-0 flex-1 leading-tight"><h1 className="truncate text-base sm:text-lg">{entry.class.title}</h1>{since !== null && <Timer since={since} />}</div>
+        {entry.canRecord ? (
+          <Button variant="dark" size="sm" disabled={recording === 'starting'} onClick={() => run(tell({ type: recording === 'on' ? 'stop-recording' : 'record' }).then(look))} aria-label={recording === 'on' ? 'Stop recording' : 'Start recording'}>
+            <Circle className={cn('size-3', recording === 'on' ? 'fill-[#ff3b30] text-[#ff3b30]' : 'fill-current')} />{recording === 'on' ? 'Stop' : recording === 'starting' ? 'Starting…' : 'Record'}
+          </Button>
+        ) : recording === 'on' && <span role="status" className="flex items-center gap-1.5 text-sm font-semibold"><Circle className="size-3 fill-[#ff3b30] text-[#ff3b30]" aria-hidden />Recording</span>}
         {host && <Button variant="light" size="sm" onClick={() => run(share())}><UserPlus />Invite</Button>}
       </header>
       {(live.status === 'reconnecting' || live.status === 'lost') && <p role="status" className="flex items-center justify-center gap-2 bg-white px-4 py-2 font-semibold text-ink"><WifiOff className="size-4.5" />Reconnecting…</p>}
@@ -283,8 +297,8 @@ export function Classroom({ slug, initial, guestsAllowed, startNow }: { slug: st
         <Control on={me?.mic} tone={me?.mic ? 'active' : 'off'} disabled={!live.can.mic} label={!live.can.mic ? 'The instructor has turned microphones off' : me?.mic ? 'Mute' : 'Unmute'} icon={me?.mic ? <Mic /> : <MicOff />} onClick={() => run(room!.setMic(!me?.mic))} />
         <Control on={!!me?.cam} tone={me?.cam ? 'active' : 'off'} disabled={!live.can.cam} label={!live.can.cam ? 'The instructor has turned cameras off' : me?.cam ? 'Turn camera off' : 'Turn camera on'} icon={me?.cam ? <Video /> : <VideoOff />} onClick={() => run(room!.setCam(!me?.cam))} />
         {me?.cam && !canShare() && <Control label="Switch camera" icon={<SwitchCamera />} onClick={() => run(room!.flipCamera())} />}
-        {live.can.screen && <Control on={!!me?.screen} tone={me?.screen ? 'active' : undefined} label={me?.screen ? 'Stop sharing' : 'Share screen'} text={me?.screen ? 'Stop sharing' : 'Share screen'} icon={me?.screen ? <MonitorX /> : <MonitorUp />}
-          onClick={() => (canShare() ? run(room!.setScreen(!me?.screen)) : setShareHelp(true))} />}
+        {live.can.screen && canShare() && <Control on={!!me?.screen} tone={me?.screen ? 'active' : undefined} label={me?.screen ? 'Stop sharing' : 'Share screen'} text={me?.screen ? 'Stop sharing' : 'Share screen'} icon={me?.screen ? <MonitorX /> : <MonitorUp />}
+          onClick={() => run(room!.setScreen(!me?.screen))} />}
         {!host && <Control on={!!me?.hand} tone={me?.hand ? 'active' : undefined} label={me?.hand ? 'Lower hand' : 'Raise hand'} icon={<Hand />} onClick={() => run(room!.raiseHand(!me?.hand))} />}
         <Control on={panel === 'chat'} label="Chat" badge={unread} icon={<MessageSquare />} onClick={() => open('chat')} />
         <Control on={panel === 'people'} label={desk.waiting.length ? `People, ${desk.waiting.length} waiting` : 'People'} badge={host ? desk.waiting.length + hands : undefined} icon={<Users />} onClick={() => open('people')} />
@@ -298,9 +312,6 @@ export function Classroom({ slug, initial, guestsAllowed, startNow }: { slug: st
         </div>
       </Dialog>
       <InviteDialog link={link} title={entry.class.title} onClose={() => setLink('')} />
-      <Dialog open={shareHelp} onClose={() => setShareHelp(false)} title="Phones can’t share their screen">
-        <p>Mirror your phone to a computer, then join and share from there.</p>
-      </Dialog>
     </div>
   );
 }

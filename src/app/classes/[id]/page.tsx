@@ -39,7 +39,7 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
         {c.recordings.length > 0 && (
           <Panel><h2 className="mb-3">Recording</h2><ul className="space-y-3">{c.recordings.map((r, i) => <li key={r.id}>{r.status === 'ready' ? (me.role === 'admin' ? <Link href={`/recordings/${r.id}`} className={buttonVariants({ variant: 'outline' })}>Open{c.recordings.length > 1 && ` part ${i + 1}`}{r.durationS ? ` (${duration(r.durationS)})` : ''}</Link> : <p className="text-muted">Saved</p>) : <p className="text-muted">{RECORDING[r.status]} {r.error}</p>}</li>)}</ul></Panel>
         )}
-        {c.status === 'ended' && c.recordingEnabled && !c.canManage && <p className="text-muted"><a href={process.env.CONNECT_URL || 'https://connect.joinmotiondojo.com'} className="font-semibold text-ink underline">Recording in Connect</a></p>}
+        {c.status === 'ended' && c.recorded && !c.canManage && <p className="text-muted"><a href={process.env.CONNECT_URL || 'https://connect.joinmotiondojo.com'} className="font-semibold text-ink underline">Recording in Connect</a></p>}
         {c.description && <Panel><p className="max-w-[70ch] whitespace-pre-wrap">{c.description}</p></Panel>}
         {(c.objectives.length > 0 || c.resources.length > 0) && (
           <div className="grid items-start gap-5 md:grid-cols-2">

@@ -68,6 +68,8 @@ end if;
 return jsonb_build_object('state', state, 'class', public.meet_card(c), 'participant', p.id, 'name', p.name, 'kind', p.kind,
 'photo', (select avatar_url from public.profiles where id = p.user_id), 'started', c.status = 'live', 'media', public.meet_media(c, p), 'chatOpen', c.chat_open, 'classMedia', c.media,
 'recording', exists (select 1 from public.meet_recordings r where r.class_id = c.id and r.status = 'recording'),
+'canRecord', p.kind = 'host' and public.meet_role(p.user_id) = 'admin',
+'spentS', coalesce((select seconds from public.meet_attended a where a.participant_id = p.id), 0),
 'roomId', case when state = 'in' then c.room_id end);
 end $$;
 create or replace function public.meet_set_room(cid uuid, room text) returns void
@@ -102,7 +104,7 @@ if first then
 if not c.instant then perform public.meet_notify_class(cid, 'live', 'Live now: ' || c.title, 'Tap to join.', '/room/' || c.slug); end if;
 perform public.meet_log(actor, 'Started a class', c.title);
 end if;
-return jsonb_build_object('roomId', c.room_id, 'first', first, 'record', c.recording_enabled);
+return jsonb_build_object('roomId', c.room_id, 'first', first);
 end $$;
 create or replace function public.meet_class_close(cid uuid, at_ timestamptz) returns jsonb
 language plpgsql security definer set search_path = public as $$
@@ -203,21 +205,18 @@ create or replace function public.meet_recording_request(actor uuid, cid uuid) r
 language plpgsql security definer set search_path = public as $$
 declare c public.meet_classes := public.meet_manage(actor, cid); rid uuid;
 begin
+perform public.meet_need(actor, 'admin');
 if c.status <> 'live' then raise exception 'not_live'; end if;
 insert into public.meet_recordings (class_id) values (cid)
 on conflict (class_id) where status in ('requested', 'recording') do nothing returning id into rid;
 return rid;
 end $$;
-create or replace function public.meet_recording_auto(cid uuid) returns uuid
-language plpgsql security definer set search_path = public as $$
-declare rid uuid;
+drop function if exists public.meet_recording_auto(uuid);
+create or replace function public.meet_recording_room(actor uuid, cid uuid) returns text
+language plpgsql stable security definer set search_path = public as $$
 begin
-if not exists (select 1 from public.meet_classes where id = cid and status = 'live' and recording_enabled)
-or exists (select 1 from public.meet_recordings where class_id = cid and status <> 'failed')
-or (select count(*) from public.meet_recordings where class_id = cid) >= 3 then return null; end if;
-insert into public.meet_recordings (class_id) values (cid)
-on conflict (class_id) where status in ('requested', 'recording') do nothing returning id into rid;
-return rid;
+perform public.meet_need(actor, 'admin');
+return (select room_id from public.meet_classes where id = cid);
 end $$;
 create or replace function public.meet_recording_accepted(rid uuid, provider text) returns void
 language sql security definer set search_path = public as $$

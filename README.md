@@ -44,7 +44,7 @@ Starting a **scheduled** class alerts every student who can join. **New class** 
 
 ## Recordings
 
-Every class is recorded unless that's switched off for it. Only admins can open, play, download or delete recordings. Each one can be downloaded as video (MP4) or audio (M4A, which phones, YouTube and WhatsApp accept). Admins get an alert when one is ready, and post it in Connect.
+Nothing is recorded until an admin taps Record in the class. Only admins can open, play, download or delete recordings. Each one can be downloaded as video (MP4) or audio (M4A, which phones, YouTube and WhatsApp accept). Admins get an alert when one is ready, and post it in Connect.
 
 Connect's limits matter here: its class cards take a YouTube link, posts take videos up to 100 MB, and group files up to 50 MB. A 90-minute class is larger than that, so upload it to YouTube as Unlisted and paste the link on the class card.
 
