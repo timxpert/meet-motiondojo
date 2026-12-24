@@ -85,6 +85,27 @@ test('every template value is inside the limits 100ms documents', () => {
   }
 });
 
+test('faces are sent sharp: 720p for the teacher, at least 360p for students', () => {
+  type Layer = { scaleResolutionDownBy: number; maxBitrate: number };
+  const roles = template('x').roles as unknown as Record<string, { publishParams: { video: { bitRate: number; height: number }; simulcast: { video: { layers: Layer[] } } } }>;
+  const { host, 'student-mic-cam': student } = roles;
+  assert.ok(host.publishParams.video.height >= 720 && host.publishParams.video.bitRate >= 1500);
+  assert.ok(student.publishParams.video.height >= 360 && student.publishParams.video.bitRate >= 500);
+  // With layers, the browser follows the layer's rate and ignores the track's
+  for (const { publishParams: p } of [host, student]) assert.equal(p.simulcast.video.layers[0].maxBitrate, p.video.bitRate);
+});
+
+test('if 100ms refuses the sharp settings, the ones it took before are used', async () => {
+  const good = process.env.HMS_API_URL;
+  process.env.HMS_API_URL = await serve((q, b, res) => {
+    const refuse = q.url === '/templates' && JSON.parse(b.toString()).roles.host.publishParams.video?.bitRate > 1000;
+    res.writeHead(refuse ? 400 : 200).end(JSON.stringify(refuse ? { message: 'bitRate too high' } : { id: 'fine' }));
+  });
+  const notes = new Map<string, string>();
+  assert.equal(await hundredms({ get: async (k) => notes.get(k) ?? null, keep: async (k, x) => (notes.set(k, x), x) }).createRoom('c', 'Class'), 'fine');
+  process.env.HMS_API_URL = good;
+});
+
 test('if 100ms refuses our quality settings, the class still starts with its defaults', async () => {
   const good = process.env.HMS_API_URL;
   const tried: any[] = []; // eslint-disable-line
@@ -98,10 +119,10 @@ test('if 100ms refuses our quality settings, the class still starts with its def
   const notes = new Map<string, string>();
   const p = hundredms({ get: async (k) => notes.get(k) ?? null, keep: async (k, x) => (notes.set(k, x), x) });
   assert.equal(await p.createRoom('c', 'Class'), 'room');
-  assert.equal(tried.length, 2);
-  assert.deepEqual(tried[1].roles['student-mic'].publishParams, { allowed: ['audio'] });
-  assert.equal(tried[1].roles['student-mic'].permissions.browserRecording, false);
-  assert.equal(tried[1].roles.host.permissions.mute, true);
+  assert.equal(tried.length, 3);
+  assert.deepEqual(tried[2].roles['student-mic'].publishParams, { allowed: ['audio'] });
+  assert.equal(tried[2].roles['student-mic'].permissions.browserRecording, false);
+  assert.equal(tried[2].roles.host.permissions.mute, true);
   assert.ok([...notes.values()].some((x) => x.includes('Invalid body param'))); // what was refused is kept, to fix later
   process.env.HMS_API_URL = good;
 });

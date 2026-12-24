@@ -40,20 +40,32 @@ export const memberRole = (m: Media) => 'student-' + (KEYS.filter((k) => m[k]).j
 export const allMemberMedia: Media[] = Array.from({ length: 8 }, (_, i) => ({ mic: !!(i & 1), cam: !!(i & 2), screen: !!(i & 4) }));
 const roleOf = (s: Seat) => (s.kind === 'member' ? memberRole(s.media) : s.kind);
 
+/** One camera picture. A camera is sent in several sizes at once, biggest first, and each viewer gets the one that fits their tile and connection. */
+type Size = { width: number; height: number; kbps: number; fps: number };
+type Quality = { host: Size[]; student: Size[] };
+const SHARP: Quality = {
+  host: [{ width: 1280, height: 720, kbps: 1700, fps: 25 }, { width: 640, height: 360, kbps: 500, fps: 25 }, { width: 320, height: 180, kbps: 150, fps: 15 }],
+  student: [{ width: 640, height: 360, kbps: 600, fps: 24 }, { width: 320, height: 180, kbps: 150, fps: 15 }],
+};
+/** Lower, but the live service is known to accept it */
+const PROVEN: Quality = {
+  host: [{ width: 1280, height: 720, kbps: 850, fps: 25 }, { width: 640, height: 360, kbps: 300, fps: 25 }, { width: 320, height: 180, kbps: 100, fps: 15 }],
+  student: [{ width: 320, height: 240, kbps: 200, fps: 15 }],
+};
+const camera = ([{ width, height, kbps, fps }]: Size[]) => ({ bitRate: kbps, codec: 'vp8', frameRate: fps, width, height });
+const layers = (sizes: Size[]) => sizes.map((s, i) => ({ rid: 'fhq'[i], scaleResolutionDownBy: sizes[0].width / s.width, maxBitrate: s.kbps, maxFramerate: s.fps }));
+
 /** The 100ms template Meet needs: its roles and video quality */
-export function template(name: string) {
+export function template(name: string, q = SHARP) {
   const members = allMemberMedia.map(memberRole);
   const everyone = ['host', ...members];
   const publish = (m: Media, host: boolean) => ({
     allowed: [m.mic && 'audio', m.cam && 'video', m.screen && 'screen'].filter(Boolean),
     audio: { bitRate: 32, codec: 'opus' },
-    // Students' cameras are small tiles; the teacher's can fill the stage
-    video: host ? { bitRate: 850, codec: 'vp8', frameRate: 25, width: 1280, height: 720 } : { bitRate: 200, codec: 'vp8', frameRate: 15, width: 320, height: 240 },
+    video: camera(host ? q.host : q.student),
     // 10 is the most 100ms accepts for a screen, whatever its docs say
     screen: { bitRate: 2000, codec: 'vp8', frameRate: 10, width: 1920, height: 1080 },
-    ...(host && {
-      simulcast: { video: { layers: [{ rid: 'f', scaleResolutionDownBy: 1, maxBitrate: 850, maxFramerate: 25 }, { rid: 'h', scaleResolutionDownBy: 2, maxBitrate: 300, maxFramerate: 25 }, { rid: 'q', scaleResolutionDownBy: 4, maxBitrate: 100, maxFramerate: 15 }] } },
-    }),
+    ...((host || q.student.length > 1) && { simulcast: { video: { layers: layers(host ? q.host : q.student) } } }),
   });
   const subscribe = {
     subscribeToRoles: everyone,
@@ -99,11 +111,18 @@ async function templateId(notes: Notes): Promise<string> {
   if (known) return known;
   // Names must be unique, and an earlier try may have stopped before its id was saved
   const name = () => `motion-dojo-meet-${mark}-${crypto.randomBytes(2).toString('hex')}`;
-  const made = await call<{ id: string }>('POST', '/templates', template(name())).catch(async (e) => {
+  const make = (t: object) => call<{ id: string }>('POST', '/templates', t);
+  const refused = (e: unknown) => {
     if (!(e instanceof AppError && / 400: /.test(e.detail ?? ''))) throw e;
-    // 100ms's limits differ from its docs. A refused quality setting mustn't stop a class.
-    await notes.keep(`100ms-refused-${mark}`, e.detail!);
-    return call<{ id: string }>('POST', '/templates', plainTemplate(name()));
+    return e.detail!;
+  };
+  // 100ms's limits differ from its docs. A refused quality setting mustn't stop a class.
+  const made = await make(template(name())).catch(async (e) => {
+    await notes.keep(`100ms-refused-${mark}`, refused(e));
+    return make(template(name(), PROVEN)).catch((again) => {
+      refused(again);
+      return make(plainTemplate(name()));
+    });
   });
   return notes.keep(key, made.id);
 }

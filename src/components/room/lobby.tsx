@@ -28,7 +28,7 @@ export function Lobby({ entry, ready, busy, onStart, onReady, spent }: { entry: 
     if (!cam) return;
     let stream: MediaStream | null = null;
     let gone = false;
-    navigator.mediaDevices?.getUserMedia({ video: { width: 640 } }).then(
+    navigator.mediaDevices?.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 } } }).then(
       (s) => {
         if (gone) return s.getTracks().forEach((t) => t.stop());
         stream = s;
