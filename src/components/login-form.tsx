@@ -31,14 +31,14 @@ export function LoginForm({ next, notice }: { next: string; notice: string }) {
     }
     setBusy(false);
   };
-  if (sent) return <div role="status"><h2 className="mb-2">Check your email</h2><p className="text-muted">If {email} has an account, a sign-in link is on its way. It can take a minute, and it may be in spam.</p><Button variant="outline" className="mt-5" onClick={() => setSent(false)}>Use another email</Button></div>;
+  if (sent) return <div role="status"><h2 className="mb-2">Check your email</h2><p className="text-muted">If {email} has an account, we’ve sent it a link.</p><Button variant="outline" className="mt-5" onClick={() => setSent(false)}>Use another email</Button></div>;
   return (
     <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void go(); }}>
       <Field label="Email"><Input type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} /></Field>
-      {way === 'id' && <Field label="Member ID" hint="The same one you use for Motion Dojo Connect"><Input required value={memberId} onChange={(e) => setMemberId(e.target.value)} placeholder="MD-XXXX-XXXX" autoCapitalize="characters" autoComplete="off" spellCheck={false} /></Field>}
+      {way === 'id' && <Field label="Member ID"><Input required value={memberId} onChange={(e) => setMemberId(e.target.value)} placeholder="MD-XXXX-XXXX" autoCapitalize="characters" autoComplete="off" spellCheck={false} /></Field>}
       <Problem>{error}</Problem>
       <Button type="submit" size="lg" className="w-full" disabled={busy}>{busy ? 'One moment…' : way === 'id' ? 'Sign in' : 'Email me a link'}</Button>
-      <button type="button" className="w-full py-2 text-center text-sm font-semibold text-ink underline" onClick={() => { setWay(way === 'id' ? 'link' : 'id'); setError(''); }}>{way === 'id' ? 'Sign in with an email link instead' : 'Sign in with a member ID instead'}</button>
+      <button type="button" className="w-full py-2 text-center text-sm font-semibold text-ink underline" onClick={() => { setWay(way === 'id' ? 'link' : 'id'); setError(''); }}>{way === 'id' ? 'Use an email link' : 'Use a member ID'}</button>
     </form>
   );
 }

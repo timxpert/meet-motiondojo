@@ -16,7 +16,7 @@ export default async function Classes({ searchParams }: { searchParams: Search }
   const r = await load<Page<ClassCard>>('meet_class_list', { actor: me.id, scope: view, mine: me.role === 'instructor', page, size: 12 });
   return (
     <Shell me={me}>
-      <PageHead title="Classes">{me.role !== 'student' && <Link href="/classes/schedule" className={buttonVariants()}>Schedule a class</Link>}</PageHead>
+      <PageHead title="Classes">{me.role !== 'student' && <Link href="/classes/schedule" className={buttonVariants()}>Schedule</Link>}</PageHead>
       <Tabs items={[['/classes', 'Upcoming', view === 'upcoming'], ['/classes?view=past', 'Previous', view === 'past']]} />
       {r.items.length ? <Panel className="py-2 sm:py-2"><ClassList items={r.items} /></Panel> : <Empty title={view === 'past' ? 'No previous classes' : 'No classes coming up'} />}
       <Pager total={r.total} size={12} page={page} path="/classes" query={{ view: view === 'past' ? 'past' : undefined }} />

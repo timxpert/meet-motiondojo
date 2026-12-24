@@ -102,7 +102,7 @@ export function Classroom({ slug, initial, guestsAllowed, startNow }: { slug: st
       void loadChat();
       if (e.kind === 'host') void tell({ type: 'arrived' }).catch(() => {});
     } catch (e) {
-      setNotice(e instanceof RequestError ? e.message : 'We couldn’t connect to the class. Trying again.');
+      setNotice(e instanceof RequestError ? e.message : 'Couldn’t connect. Trying again…');
     } finally {
       joining.current = false;
       setBusy(false);
@@ -206,8 +206,8 @@ export function Classroom({ slug, initial, guestsAllowed, startNow }: { slug: st
   if (left)
     return (
       <Frame notice={notice}>
-        <div className="text-center"><h1 className="mb-3">You left the class</h1><p className="mb-6 text-on-dark-muted">{entry.class.title}</p>
-          <div className="flex flex-wrap justify-center gap-2.5"><Button variant="light" onClick={() => { setLeft(false); setReady({ mic: false, cam: false }); void join({ mic: false, cam: false }); }}>Join again</Button>
+        <div className="text-center"><h1 className="mb-6">You left</h1>
+          <div className="flex flex-wrap justify-center gap-2.5"><Button variant="light" onClick={() => { setLeft(false); setReady({ mic: false, cam: false }); void join({ mic: false, cam: false }); }}>Rejoin</Button>
             {entry.kind !== 'guest' && <Button variant="dark" onClick={() => (location.href = `/classes/${slug}`)}>Class page</Button>}</div></div>
       </Frame>
     );
@@ -253,9 +253,9 @@ export function Classroom({ slug, initial, guestsAllowed, startNow }: { slug: st
         {(live.recording || tools?.recording === 'on') && <span role="status" className="flex items-center gap-1.5 text-sm font-semibold"><Circle className="size-3 fill-[#ff3b30] text-[#ff3b30]" aria-hidden />Recording</span>}
         {host && guests && <Button variant="dark" size="sm" onClick={() => run(share())}><Link2 /><span className="hidden sm:inline">Copy link</span><span className="sr-only sm:hidden">Copy link</span></Button>}
       </header>
-      {(live.status === 'reconnecting' || live.status === 'lost') && <p role="status" className="flex items-center justify-center gap-2 bg-white px-4 py-2 font-semibold text-ink"><WifiOff className="size-4.5" />Your connection dropped. Reconnecting…</p>}
-      {live.soundBlocked && <button type="button" onClick={() => run(room!.playSound())} className="flex items-center justify-center gap-2 bg-white px-4 py-2.5 font-semibold text-ink"><Volume2 className="size-4.5" />Tap to hear the class</button>}
-      {banner && <div role="status" className="flex items-start gap-3 bg-white px-4 py-2.5 text-ink"><p className="flex-1 break-words"><span className="font-semibold">Announcement: </span>{banner}</p><button type="button" onClick={() => setBanner('')} aria-label="Dismiss"><X className="size-5" /></button></div>}
+      {(live.status === 'reconnecting' || live.status === 'lost') && <p role="status" className="flex items-center justify-center gap-2 bg-white px-4 py-2 font-semibold text-ink"><WifiOff className="size-4.5" />Reconnecting…</p>}
+      {live.soundBlocked && <button type="button" onClick={() => run(room!.playSound())} className="flex items-center justify-center gap-2 bg-white px-4 py-2.5 font-semibold text-ink"><Volume2 className="size-4.5" />Tap to hear</button>}
+      {banner && <div role="status" className="flex items-start gap-3 bg-white px-4 py-2.5 text-ink"><p className="flex-1 break-words">{banner}</p><button type="button" onClick={() => setBanner('')} aria-label="Dismiss"><X className="size-5" /></button></div>}
 
       <div className="relative flex min-h-0 flex-1">
         <main className="flex min-w-0 flex-1 flex-col"><Stage room={room!} peers={live.peers} screenRef={screenRef} /></main>
@@ -289,20 +289,17 @@ export function Classroom({ slug, initial, guestsAllowed, startNow }: { slug: st
         <Control tone="danger" label="Leave" text="Leave" icon={<PhoneOff />} onClick={() => (host ? setAsking(true) : void leave())} />
       </nav>
 
-      <Dialog open={asking} onClose={() => setAsking(false)} title="Leave the class?">
-        <p className="mb-6 text-muted">Ending it closes the room for everyone and saves the recording. If you only leave, students stay and you can come back.</p>
+      <Dialog open={asking} onClose={() => setAsking(false)} title="End class?">
         <div className="flex flex-col gap-2.5 sm:flex-row sm:justify-end">
-          <Button variant="outline" onClick={leave}>Only leave</Button>
-          <Button variant="danger" onClick={() => { setAsking(false); run(tell({ type: 'end' }).then(() => setEntry((e) => ({ ...e, state: 'over', class: { ...e.class, status: 'ended' } }))).then(() => room!.leave())); }}>End class for everyone</Button>
+          <Button variant="outline" onClick={leave}>Just leave</Button>
+          <Button variant="danger" onClick={() => { setAsking(false); run(tell({ type: 'end' }).then(() => setEntry((e) => ({ ...e, state: 'over', class: { ...e.class, status: 'ended' } }))).then(() => room!.leave())); }}>End for everyone</Button>
         </div>
       </Dialog>
       <Dialog open={Boolean(link)} onClose={() => setLink('')} title="Link copied">
-        <p className="mb-4 text-muted">Send it to anyone. Students go straight in, and you let everyone else in.</p>
         <input readOnly value={link} aria-label="Class link" onFocus={(e) => e.target.select()} className="h-11 w-full rounded-control border border-[#c4c4c4] px-3" />
       </Dialog>
-      <Dialog open={shareHelp} onClose={() => setShareHelp(false)} title="Phones can’t share a screen here">
-        <p className="mb-3">Android and iPhone browsers don’t let websites share the screen.</p>
-        <p>Mirror your phone to a computer, join the class there and share that window. On Windows, use Phone Link or scrcpy. On a Mac, use iPhone Mirroring or QuickTime.</p>
+      <Dialog open={shareHelp} onClose={() => setShareHelp(false)} title="Phones can’t share their screen">
+        <p>Mirror your phone to a computer, then join and share from there.</p>
       </Dialog>
     </div>
   );

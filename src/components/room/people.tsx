@@ -50,7 +50,7 @@ export function People({ peers, tools }: { peers: Peer[]; tools: HostTools | nul
     <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-4">
       {tools && tools.waiting.length > 0 && (
         <section className="rounded-control bg-stage-line p-3.5" aria-label="Waiting to join">
-          <div className="mb-2 flex items-center justify-between gap-2"><h3>Waiting to join ({tools.waiting.length})</h3>{tools.waiting.length > 1 && <Button variant="light" size="sm" onClick={() => tools.decide(null, 'admitted')}>Let everyone in</Button>}</div>
+          <div className="mb-2 flex items-center justify-between gap-2"><h3>Waiting ({tools.waiting.length})</h3>{tools.waiting.length > 1 && <Button variant="light" size="sm" onClick={() => tools.decide(null, 'admitted')}>Let all in</Button>}</div>
           <ul className="space-y-2">
             {tools.waiting.map((w) => (
               <li key={w.id} className="flex items-center gap-2"><span className="min-w-0 flex-1 truncate">{w.name}{w.kind === 'guest' && ' (guest)'}</span>
@@ -62,7 +62,7 @@ export function People({ peers, tools }: { peers: Peer[]; tools: HostTools | nul
         </section>
       )}
       <section>
-        <div className="mb-1 flex items-center justify-between"><h3>In class ({peers.length})</h3>{tools && <Button variant="panel" size="sm" onClick={tools.muteAll}><MicOff />Mute everyone</Button>}</div>
+        <div className="mb-1 flex items-center justify-between"><h3>In class ({peers.length})</h3>{tools && <Button variant="panel" size="sm" onClick={tools.muteAll}><MicOff />Mute all</Button>}</div>
         {peers.length > 12 && <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find someone" aria-label="Find someone" className="my-2 h-11 w-full rounded-control border border-stage-line bg-ink px-3 placeholder:text-on-dark-muted" />}
         <ul className="divide-y divide-stage-line">{list.slice(0, max).map((p) => <Row key={p.id} p={p} tools={tools} />)}</ul>
         {list.length > max && <Button variant="panel" className="mt-3 w-full" onClick={() => setMax(max + 40)}>Show more</Button>}
@@ -70,19 +70,15 @@ export function People({ peers, tools }: { peers: Peer[]; tools: HostTools | nul
       {tools && (
         <>
           <section>
-            <h3 className="mb-1">Students can</h3>
-            <Switch dark label="Use their microphone" checked={tools.media.mic} onChange={(on) => tools.allowAll({ mic: on })} />
-            <Switch dark label="Use their camera" checked={tools.media.cam} onChange={(on) => tools.allowAll({ cam: on })} />
-            <Switch dark label="Share their screen" checked={tools.media.screen} onChange={(on) => tools.allowAll({ screen: on })} />
-            <Switch dark label="Send messages" checked={tools.chatOpen} onChange={tools.setChat} />
+            <h3 className="mb-1">Allow</h3>
+            <Switch dark label="Microphone" checked={tools.media.mic} onChange={(on) => tools.allowAll({ mic: on })} />
+            <Switch dark label="Camera" checked={tools.media.cam} onChange={(on) => tools.allowAll({ cam: on })} />
+            <Switch dark label="Screen sharing" checked={tools.media.screen} onChange={(on) => tools.allowAll({ screen: on })} />
+            <Switch dark label="Chat" checked={tools.chatOpen} onChange={tools.setChat} />
+            <Switch dark label="Guests" checked={tools.guests} onChange={tools.setGuests} />
           </section>
           <section>
-            <Switch dark label="Let people ask to join" hint="Anyone with the link who isn’t a student" checked={tools.guests} onChange={tools.setGuests} />
-          </section>
-          <section>
-            <h3 className="mb-1">Recording</h3>
-            <p className="mb-2.5 text-sm text-on-dark-muted">{{ off: 'Not recording.', starting: 'Starting. Allow up to a minute.', on: 'Recording. Admins can download it after class.', failed: 'The recording failed. The class carries on.' }[tools.recording]}</p>
-            <Button variant="panel" className="w-full" disabled={tools.recording === 'starting'} onClick={() => tools.record(tools.recording !== 'on')}>{tools.recording === 'on' ? 'Stop recording' : tools.recording === 'failed' ? 'Try recording again' : 'Start recording'}</Button>
+            <Button variant="panel" className="w-full" disabled={tools.recording === 'starting'} onClick={() => tools.record(tools.recording !== 'on')}>{tools.recording === 'on' ? 'Stop recording' : tools.recording === 'failed' ? 'Try recording again' : tools.recording === 'starting' ? 'Recording is starting' : 'Start recording'}</Button>
           </section>
         </>
       )}

@@ -30,7 +30,7 @@ export function Recorder({ classId, sealed }: { classId: string; sealed: string 
       <div className="flex h-11 items-center gap-2.5 px-4 pb-1.5">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/icon-192.png" alt="" className="size-6 rounded-md" />
-        <span className="truncate font-display font-semibold">{title}</span>
+        <span className="truncate font-semibold">{title}</span>
       </div>
     </div>
   );

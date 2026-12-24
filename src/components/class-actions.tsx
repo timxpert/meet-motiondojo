@@ -38,7 +38,7 @@ export function JoinBox() {
   };
   return (
     <form className="flex w-full gap-2 sm:w-auto" onSubmit={(e) => { e.preventDefault(); go(); }}>
-      <Input className="h-13 sm:w-72" value={text} onChange={(e) => setText(e.target.value)} placeholder="Enter a class link" aria-label="Class link" />
+      <Input className="h-13 sm:w-72" value={text} onChange={(e) => setText(e.target.value)} placeholder="Class link" aria-label="Class link" />
       <Button type="submit" variant="ghost" size="lg" disabled={!text.trim()}>Join</Button>
     </form>
   );
@@ -88,7 +88,7 @@ export function ClassManage({ c, admin }: { c: ClassFull; admin: boolean }) {
       <Problem className="w-full">{error}</Problem>
       <Confirm open={ask !== null} onClose={() => setAsk(null)} busy={busy} onConfirm={go}
         title={ask === 'delete' ? 'Delete this class?' : 'Cancel this class?'} action={ask === 'delete' ? 'Delete class' : 'Cancel class'}
-        body={ask === 'delete' ? 'Its recordings, chat and attendance are deleted too. This can’t be undone.' : 'Students are told and the class link stops working. A cancelled class can’t be reopened.'} />
+        body={ask === 'delete' ? 'This also deletes its recordings and attendance.' : 'Students are told. This can’t be undone.'} />
     </>
   );
 }

@@ -33,7 +33,7 @@ export function Chat({ rows, me, host, open, onSay }: { rows: ChatRow[]; me: str
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <ol className="min-h-0 flex-1 space-y-3.5 overflow-y-auto p-4" aria-live="polite" aria-label="Messages">
-        {!rows.length && <li className="pt-6 text-center text-on-dark-muted">No messages yet. Everyone in the class sees this chat.</li>}
+        {!rows.length && <li className="pt-6 text-center text-on-dark-muted">No messages yet</li>}
         {rows.map((m) =>
           m.kind === 'system' ? <li key={m.id} className="text-center text-[13px] text-on-dark-muted">{m.body}</li> : (
             <li key={m.id} className={cn(m.kind === 'announcement' && 'rounded-control bg-white p-3 text-ink')}>
@@ -53,15 +53,15 @@ export function Chat({ rows, me, host, open, onSay }: { rows: ChatRow[]; me: str
           <div className="flex items-end gap-2">
             <textarea
               value={text} onChange={(e) => setText(e.target.value)} maxLength={1000} rows={1} aria-label="Message"
-              placeholder={announce ? 'Write an announcement' : 'Write a message'}
+              placeholder={announce ? 'Announcement' : 'Message'}
               onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(); } }}
               className="field-sizing-content max-h-32 min-h-11 flex-1 resize-none rounded-control border border-stage-line bg-ink px-3 py-2.5 text-on-dark placeholder:text-on-dark-muted"
             />
             <Button type="submit" variant="light" size="icon" disabled={!text.trim() || busy} aria-label="Send"><SendHorizontal /></Button>
           </div>
-          {host && <label className="mt-2 flex cursor-pointer items-center gap-2 text-sm text-on-dark-muted"><input type="checkbox" checked={announce} onChange={(e) => setAnnounce(e.target.checked)} className="size-4 accent-ink" />Send as an announcement</label>}
+          {host && <label className="mt-2 flex cursor-pointer items-center gap-2 text-sm text-on-dark-muted"><input type="checkbox" checked={announce} onChange={(e) => setAnnounce(e.target.checked)} className="size-4 accent-ink" />Announcement</label>}
         </form>
-      ) : <p className="border-t border-stage-line p-4 text-center text-on-dark-muted">The instructor has paused the chat.</p>}
+      ) : <p className="border-t border-stage-line p-4 text-center text-on-dark-muted">Chat is paused</p>}
     </div>
   );
 }

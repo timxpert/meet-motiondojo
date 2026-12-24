@@ -14,5 +14,5 @@ export default async function Schedule({ searchParams }: { searchParams: Search 
   const options = await load<FormOptions>('meet_form_options', { actor: me.id });
   const edit = ref ? await load<ClassFull>('meet_class_get', { actor: me.id, ref }) : null;
   if (edit && (!edit.canManage || edit.status !== 'scheduled')) notFound();
-  return <Shell me={me}><div className="mx-auto max-w-3xl"><PageHead title={edit ? 'Edit class' : 'Schedule a class'} /><ScheduleForm options={options} me={me.id} edit={edit} /></div></Shell>;
+  return <Shell me={me}><div className="mx-auto max-w-3xl"><PageHead title={edit ? 'Edit class' : 'New class'} /><ScheduleForm options={options} me={me.id} edit={edit} /></div></Shell>;
 }

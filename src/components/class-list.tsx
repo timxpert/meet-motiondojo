@@ -2,7 +2,7 @@ import { CirclePlay } from 'lucide-react';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { cn } from '@/lib/cn';
-import { clock, duration, phaseName } from '@/lib/format';
+import { clock } from '@/lib/format';
 import type { ClassCard, RecordingCard } from '@/lib/types';
 import { buttonVariants } from './ui/button';
 import { When } from './when';
@@ -13,10 +13,10 @@ export const ClassStatus = ({ c }: { c: ClassCard }) => <span className={cn('inl
 /** One class as a row: when on the left, what in the middle, what to do on the right */
 export function ClassRow({ c, extra }: { c: ClassCard; extra?: ReactNode }) {
   return (
-    <li className="flex flex-wrap items-center gap-x-5 gap-y-3 py-4">
-      <span className="w-full text-sm text-muted sm:w-40"><When iso={c.startsAt} as="short" /><span className="ml-2 sm:ml-0 sm:block">{duration(c.durationMin * 60)}</span></span>
-      <span className="min-w-0 flex-1 basis-48"><Link href={`/classes/${c.slug}`} className={cn('font-semibold hover:underline', c.status === 'cancelled' && 'line-through')}>{c.title}</Link><span className="block truncate text-sm text-muted">{c.instructor?.name ?? 'No instructor'}{c.phase && `, ${phaseName(c.phase)}`}</span></span>
-      {extra ?? (c.status === 'live' ? <Link href={`/room/${c.slug}`} className={buttonVariants({ size: 'sm' })}>Join class</Link> : c.status === 'scheduled' ? null : <ClassStatus c={c} />)}
+    <li className="flex flex-wrap items-center gap-x-5 gap-y-1 py-3.5">
+      <span className="w-full text-sm text-muted sm:w-40"><When iso={c.startsAt} as="short" /></span>
+      <span className="min-w-0 flex-1 basis-48"><Link href={`/classes/${c.slug}`} className={cn('font-semibold hover:underline', c.status === 'cancelled' && 'line-through')}>{c.title}</Link></span>
+      {extra ?? (c.status === 'live' ? <Link href={`/room/${c.slug}`} className={buttonVariants({ size: 'sm' })}>Join</Link> : c.status === 'cancelled' ? <ClassStatus c={c} /> : null)}
     </li>
   );
 }
@@ -27,7 +27,7 @@ export function RecordingTile({ r }: { r: RecordingCard }) {
   const label = STATE[r.status];
   return (
     <li className="flex flex-col">
-      <Link href={`/recordings/${r.id}`} className="group relative block aspect-video overflow-hidden rounded-[14px] bg-ink" aria-label={`Watch ${r.class.title}`}>
+      <Link href={`/recordings/${r.id}`} className="group relative block aspect-video overflow-hidden rounded-[14px] bg-ink" aria-label={`Open ${r.class.title}`}>
         {r.thumbnail
           // eslint-disable-next-line @next/next/no-img-element
           ? <img src={r.thumbnail} alt="" loading="lazy" className="size-full object-cover" />
@@ -35,9 +35,8 @@ export function RecordingTile({ r }: { r: RecordingCard }) {
         {r.durationS !== null && <span className="absolute right-2 bottom-2 rounded-md bg-ink/85 px-1.5 py-0.5 text-[13px] text-on-dark">{clock(r.durationS)}</span>}
       </Link>
       <span className="mt-2.5 line-clamp-2 font-semibold">{r.class.title}</span>
-      <span className="text-sm text-muted">{r.class.instructor?.name}, <When iso={r.class.startsAt} as="day" /></span>
+      <span className="text-sm text-muted"><When iso={r.class.startsAt} as="day" /></span>
       {label && <span className="text-sm font-semibold text-ink">{label}</span>}
-      <Link href={`/recordings/${r.id}`} className={cn(buttonVariants({ variant: 'outline', size: 'sm' }), 'mt-3 self-start')}>{r.status === 'ready' ? 'Watch' : 'Details'}</Link>
     </li>
   );
 }

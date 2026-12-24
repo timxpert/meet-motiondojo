@@ -41,7 +41,6 @@ export function ScheduleForm({ options, me, edit }: { options: FormOptions; me: 
   const router = useRouter();
   const [day, setDay] = useState('');
   const [time, setTime] = useState('');
-  const [zone, setZone] = useState('');
   const [phase, setPhase] = useState(edit?.phase ? String(edit.phase) : '');
   const [audience, setAudience] = useState(edit?.audience ?? 'all');
   const [phases, setPhases] = useState<number[]>(edit?.audiencePhases ?? []);
@@ -56,7 +55,6 @@ export function ScheduleForm({ options, me, edit }: { options: FormOptions; me: 
     if (!edit) d.setHours(19, 0, 0, 0);
     setDay(localDay(d));
     setTime(localTime(d));
-    setZone(Intl.DateTimeFormat().resolvedOptions().timeZone.replace('_', ' '));
   }, [edit]);
 
   const save = async (f: FormData) => {
@@ -79,11 +77,11 @@ export function ScheduleForm({ options, me, edit }: { options: FormOptions; me: 
   return (
     <form className="space-y-5" onSubmit={(e) => { e.preventDefault(); void save(new FormData(e.currentTarget)); }}>
       <Panel className="space-y-5">
-        <Field label="Class title"><Input name="title" required minLength={3} maxLength={120} defaultValue={edit?.title} /></Field>
+        <Field label="Title"><Input name="title" required minLength={3} maxLength={120} defaultValue={edit?.title} /></Field>
         <div className="grid gap-5 sm:grid-cols-3">
           <Field label="Date"><Input type="date" required value={day} onChange={(e) => setDay(e.target.value)} /></Field>
-          <Field label="Start time" hint={zone && `Your time (${zone})`}><Input type="time" required value={time} onChange={(e) => setTime(e.target.value)} /></Field>
-          <Field label="Length in minutes"><Input name="duration" type="number" required min={10} max={480} defaultValue={edit?.durationMin ?? 90} /></Field>
+          <Field label="Start time"><Input type="time" required value={time} onChange={(e) => setTime(e.target.value)} /></Field>
+          <Field label="Minutes"><Input name="duration" type="number" required min={10} max={480} defaultValue={edit?.durationMin ?? 90} /></Field>
         </div>
         <div>
           <Field label="Who can join"><Select value={audience} onChange={(e) => setAudience(e.target.value as typeof audience)}><option value="all">All students</option><option value="phases">Students in certain phases</option><option value="selected">Students I pick</option></Select></Field>
@@ -98,7 +96,7 @@ export function ScheduleForm({ options, me, edit }: { options: FormOptions; me: 
           <Field label="Description"><Textarea name="description" maxLength={4000} defaultValue={edit?.description} /></Field>
           <div className="grid gap-5 sm:grid-cols-2">
             <Field label="Instructor"><Select name="instructor" defaultValue={edit?.instructor?.id ?? me}>{options.instructors.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}</Select></Field>
-            <Field label="Black Belt phase"><Select value={phase} onChange={(e) => setPhase(e.target.value)}><option value="">None</option>{PHASES.map((p, i) => <option key={p} value={i + 1}>{i + 1}. {p}</option>)}</Select></Field>
+            <Field label="Phase"><Select value={phase} onChange={(e) => setPhase(e.target.value)}><option value="">None</option>{PHASES.map((p, i) => <option key={p} value={i + 1}>{i + 1}. {p}</option>)}</Select></Field>
           </div>
           <Field label="Learning objectives" hint="One per line"><Textarea name="objectives" defaultValue={edit?.objectives.join('\n')} /></Field>
         <div>
@@ -112,15 +110,15 @@ export function ScheduleForm({ options, me, edit }: { options: FormOptions; me: 
           <Button variant="outline" size="sm" className="mt-2.5" onClick={() => setResources([...resources, { title: '', url: '' }])}><Plus />Add a link</Button>
         </div>
           <div>
-            <Switch label="Record this class" checked={on.recordingEnabled} onChange={(v) => setOn({ ...on, recordingEnabled: v })} />
-            <Switch label="Let students in one by one" checked={on.waitingRoom} onChange={(v) => setOn({ ...on, waitingRoom: v })} />
-            <Switch label="Let people without an account ask to join" checked={on.guestsAllowed} onChange={(v) => setOn({ ...on, guestsAllowed: v })} />
+            <Switch label="Record" checked={on.recordingEnabled} onChange={(v) => setOn({ ...on, recordingEnabled: v })} />
+            <Switch label="Admit students one by one" checked={on.waitingRoom} onChange={(v) => setOn({ ...on, waitingRoom: v })} />
+            <Switch label="Guests" checked={on.guestsAllowed} onChange={(v) => setOn({ ...on, guestsAllowed: v })} />
           </div>
         </div>
       </details>
 
       <Problem>{error}</Problem>
-      <div className="flex justify-end gap-2.5"><Button variant="outline" onClick={() => router.back()}>Go back</Button><Button type="submit" disabled={busy}>{busy ? 'Saving…' : edit ? 'Save changes' : 'Schedule class'}</Button></div>
+      <div className="flex justify-end gap-2.5"><Button variant="outline" onClick={() => router.back()}>Cancel</Button><Button type="submit" disabled={busy}>{busy ? 'Saving…' : edit ? 'Save' : 'Schedule'}</Button></div>
     </form>
   );
 }

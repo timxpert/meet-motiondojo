@@ -25,12 +25,12 @@ export default async function Attendance({ searchParams }: { searchParams: Searc
     const students = r.rows.filter((x) => x.kind === 'student').length;
     return (
       <Shell me={me}>
-        <PageHead title={r.class.title}><a href={`/api/attendance?class=${r.class.id}`} className={buttonVariants({ variant: 'outline' })}>Download as CSV</a></PageHead>
-        <p className="mb-6 text-muted"><When iso={r.class.startsAt} />. {plural(students, 'student')} attended out of {r.expected} who could join.</p>
+        <PageHead title={r.class.title}><a href={`/api/attendance?class=${r.class.id}`} className={buttonVariants({ variant: 'outline' })}>Download</a></PageHead>
+        <p className="mb-6 text-muted"><When iso={r.class.startsAt} as="short" />, {students} of {r.expected} students</p>
         {r.rows.length ? (
           <Panel className="overflow-x-auto p-2 sm:p-3"><table className="w-full"><thead><tr className="border-b border-line">{['Name', 'Type', 'Member ID', 'Joined', 'Left', 'Time in class', 'Reconnects'].map((h) => <th key={h} className={th}>{h}</th>)}</tr></thead>
             <tbody className="divide-y divide-line">{r.rows.map((x, i) => <tr key={i}><td className={`${td} font-medium`}>{x.name}</td><td className={td}>{KIND[x.kind]}</td><td className={td}>{x.studentId ?? ''}</td><td className={td}><When iso={x.joinedAt} as="time" /></td><td className={td}>{x.leftAt ? <When iso={x.leftAt} as="time" /> : 'Still here'}</td><td className={td}>{duration(x.seconds)}</td><td className={td}>{x.reconnects}</td></tr>)}</tbody></table></Panel>
-        ) : <Empty title="Nobody has connected yet">Only people who joined the live room are counted.</Empty>}
+        ) : <Empty title="Nobody joined yet" />}
       </Shell>
     );
   }
@@ -38,13 +38,13 @@ export default async function Attendance({ searchParams }: { searchParams: Searc
   const student = me.role === 'student';
   return (
     <Shell me={me}>
-      <PageHead title={student ? 'Your attendance' : 'Attendance'} />
-      {me.role === 'admin' && <form action="/api/attendance" className="mb-6 flex flex-wrap items-end gap-3"><Field label="From"><Input type="date" name="from" /></Field><Field label="To"><Input type="date" name="to" /></Field><Button type="submit" variant="outline">Download as CSV</Button></form>}
+      <PageHead title="Attendance" />
+      {me.role === 'admin' && <form action="/api/attendance" className="mb-6 flex flex-wrap items-end gap-3"><Field label="From"><Input type="date" name="from" /></Field><Field label="To"><Input type="date" name="to" /></Field><Button type="submit" variant="outline">Download</Button></form>}
       {r.items.length ? (
         <Panel className="py-2 sm:py-2"><ul className="divide-y divide-line">{r.items.map((a) => (
           <li key={a.class.id} className="flex flex-wrap items-center justify-between gap-x-5 gap-y-1 py-4"><span className="min-w-0"><Link href={student ? `/classes/${a.class.slug}` : `/attendance?class=${a.class.id}`} className="font-semibold hover:underline">{a.class.title}</Link><span className="block text-sm text-muted"><When iso={a.class.startsAt} as="short" /></span></span>
             <span className="text-muted">{student ? `${duration(a.seconds ?? 0)}${a.reconnects ? `, ${plural(a.reconnects, 'reconnect')}` : ''}` : plural(a.attended ?? 0, 'person', 'people')}</span></li>))}</ul></Panel>
-      ) : <Empty title={student ? 'You haven’t attended a class yet' : 'No classes held yet'} />}
+      ) : <Empty title="No classes yet" />}
       <Pager total={r.total} size={20} page={page} path="/attendance" />
     </Shell>
   );

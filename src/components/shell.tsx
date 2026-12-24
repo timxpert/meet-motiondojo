@@ -43,7 +43,7 @@ function Notifications({ unread }: { unread: number }) {
       <Button variant="ghost" size="icon" onClick={toggle} aria-expanded={open} aria-label={count ? `Notifications, ${count} new` : 'Notifications'}><Bell />{count > 0 && <span className="absolute top-1 right-1 min-w-4.5 rounded-full bg-ink px-1 text-center text-[11px] leading-4.5 text-white">{count > 9 ? '9+' : count}</span>}</Button>
       {open && (
         <div className="fixed inset-x-3 top-16 z-40 max-h-[70dvh] overflow-y-auto rounded-panel bg-paper p-2 shadow-[0_24px_60px_-34px_rgb(0_0_0/0.35)] sm:absolute sm:inset-x-auto sm:top-12 sm:right-0 sm:w-96">
-          {list === null ? <p className="p-4 text-muted">Loading…</p> : !list.length ? <p className="p-4 text-muted">Nothing yet. New classes and changes show up here.</p> : (
+          {list === null ? <p className="p-4 text-muted">Loading…</p> : !list.length ? <p className="p-4 text-muted">Nothing yet</p> : (
             <ul>{list.map((n) => <li key={n.id}><Link href={n.url} onClick={() => setOpen(false)} className="block rounded-control p-3 hover:bg-tint"><span className={cn('block', !n.read && 'font-semibold')}>{n.title}</span><span className="block text-sm text-muted">{n.body}</span><span className="block text-[13px] text-muted"><When iso={n.at} as="short" /></span></Link></li>)}</ul>
           )}
           {list && list.length > 0 && more && <Button variant="ghost" className="w-full" onClick={() => load(list.at(-1)!.id)}>Show older</Button>}
@@ -72,7 +72,7 @@ export function Shell({ me, children }: { me: ShellMe; children: ReactNode }) {
   );
   const brand = (
     // eslint-disable-next-line @next/next/no-img-element
-    <Link href="/dashboard" className="flex items-center gap-2.5 font-display text-[1.05rem] leading-tight font-semibold"><img src="/icon-192.png" alt="" className="size-9 rounded-[10px]" />Motion Dojo Meet</Link>
+    <Link href="/dashboard" className="flex items-center gap-2.5 text-[1.05rem] leading-tight font-semibold"><img src="/icon-192.png" alt="" className="size-9 rounded-[10px]" />Motion Dojo Meet</Link>
   );
   return (
     <div className="min-h-dvh lg:grid lg:grid-cols-[248px_1fr]">

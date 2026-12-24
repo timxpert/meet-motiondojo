@@ -16,8 +16,7 @@ export default async function SettingsPage() {
         <PageHead title="Settings" />
         <Panel className="mb-5">
           <div className="mb-4 flex items-center gap-4"><Avatar name={me.name} src={me.avatar} className="size-14" /><div><p className="font-semibold">{me.name}</p><p className="text-muted capitalize">{me.role}{me.phase ? `, phase ${me.phase}` : ''}</p></div></div>
-          <p className="mb-4 max-w-[62ch] text-muted">Your name, photo and phone notifications come from Motion Dojo Connect. Change them there. Turn on notifications in Connect to get class alerts on your phone.</p>
-          <a href={connect} className={buttonVariants({ variant: 'outline' })}>Open Connect</a>
+          <a href={connect} className={buttonVariants({ variant: 'outline' })}>Edit in Connect</a>
         </Panel>
         {s && <SettingsForm initial={s} />}
       </div>

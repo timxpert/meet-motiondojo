@@ -17,16 +17,13 @@ export default async function AnalyticsPage() {
     <Shell me={me}>
       <PageHead title="Admin" /><Tabs items={adminTabs('/admin/analytics')} />
       <div className="space-y-8">
-        {over && <p role="status" className="rounded-control bg-danger-tint px-4 py-3 text-[#8f1537]">{a.usage.minutes >= a.usage.budget ? 'This month’s video minutes are used up.' : 'You’ve used over 80% of this month’s video minutes.'} Change the limit in Settings.</p>}
+        {over && <p role="status" className="rounded-control bg-danger-tint px-4 py-3 text-[#8f1537]">{a.usage.minutes >= a.usage.budget ? 'This month’s video minutes are used up.' : 'You’ve used over 80% of this month’s video minutes.'}</p>}
         <Figures items={[
-          ['Video minutes this month', usageLine(a.usage)], ['Estimated cost this month', usd(cost(a.usage, a.usage))], ['Recorded', duration(a.recorded.seconds)], ['Storage used', bytes(a.recorded.bytes)],
-          ['Registered users', a.people.users.toLocaleString('en')], ['Students', a.people.students.toLocaleString('en')], ['Instructors', String(a.people.instructors)], ['Classes held', String(a.classes.conducted)],
+          ['Video minutes', usageLine(a.usage)], ['Estimated cost', usd(cost(a.usage, a.usage))], ['Recorded', duration(a.recorded.seconds)], ['Storage used', bytes(a.recorded.bytes)],
+['Students', a.people.students.toLocaleString('en')], ['Instructors', String(a.people.instructors)], ['Classes held', String(a.classes.conducted)], ['Registered users', a.people.users.toLocaleString('en')],
         ]} />
-        <Panel><h2 className="mb-5">Video minutes per month</h2><MonthBars months={a.months} budget={a.usage.budget} /></Panel>
-        <Panel className="overflow-x-auto"><table className="w-full"><thead><tr className="border-b border-line text-left text-sm text-muted">{['Month', 'Classes', 'Video minutes', 'Recording minutes', 'Estimated cost'].map((h) => <th key={h} className="py-2.5 pr-4 font-semibold whitespace-nowrap">{h}</th>)}</tr></thead>
-          <tbody className="divide-y divide-line">{[...a.months].reverse().map((m) => <tr key={m.month}><td className="py-3 pr-4">{m.month}</td><td className="pr-4">{m.classes}</td><td className="pr-4">{m.minutes.toLocaleString('en')}</td><td className="pr-4">{m.recordingMinutes.toLocaleString('en')}</td><td>{usd(cost(m, a.usage))}</td></tr>)}</tbody></table>
-          <p className="mt-4 max-w-[70ch] text-sm text-muted">At 100ms list prices ({usd(a.usage.minuteRate * 1000)} per 1,000 video minutes), before free minutes. The 100ms dashboard has the real amount.</p></Panel>
-        <Panel><h2 className="mb-1">Recent activity</h2><Activity items={a.activity} /></Panel>
+        <Panel><h2 className="mb-5">Video minutes</h2><MonthBars months={a.months} budget={a.usage.budget} /></Panel>
+        <Panel><h2 className="mb-1">Activity</h2><Activity items={a.activity} /></Panel>
       </div>
     </Shell>
   );

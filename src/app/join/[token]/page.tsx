@@ -14,13 +14,13 @@ export default async function Join({ params }: { params: Promise<{ token: string
     if (e instanceof AppError && e.code === 'bad_invite') return null;
     throw e;
   });
-  if (!i) return <Door title="This link doesn’t work any more" lead="The class has ended or guests were switched off. Ask the instructor for a new link."><span /></Door>;
+  if (!i) return <Door title="This link has expired" lead="Ask the instructor for a new one." />;
   const actor = await userId();
   if (actor && (await rpc<boolean>('meet_may_attend', { actor, ref: i.slug }))) redirect(`/room/${i.slug}`);
   return (
     <Door title={i.title} lead={<><When iso={i.startsAt} />{i.instructor && ` with ${i.instructor}`}</>}>
       <GuestForm token={token} />
-      {!actor && <p className="mt-5 text-center text-muted">Have a Motion Dojo account? <Link href={`/login?next=${encodeURIComponent(`/join/${token}`)}`} className="font-semibold text-ink underline">Sign in</Link></p>}
+      {!actor && <p className="mt-5 text-center text-muted"><Link href={`/login?next=${encodeURIComponent(`/join/${token}`)}`} className="font-semibold text-ink underline">Sign in</Link></p>}
     </Door>
   );
 }
