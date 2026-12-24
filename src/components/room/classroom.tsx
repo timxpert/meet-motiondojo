@@ -23,7 +23,7 @@ const canShare = () => typeof navigator !== 'undefined' && typeof navigator.medi
 function Control({ on = true, label, icon, onClick, tone, disabled, badge, text }: { on?: boolean; label: string; icon: ReactNode; onClick: () => void; tone?: 'off' | 'active' | 'danger'; disabled?: boolean; badge?: number; text?: string }) {
   return (
     <button type="button" aria-label={label} title={label} aria-pressed={tone === 'danger' ? undefined : on} disabled={disabled} onClick={onClick}
-      className={cn('relative inline-flex h-12 min-w-12 items-center justify-center gap-2 rounded-control px-3 font-semibold transition-colors disabled:opacity-40 [&_svg]:size-5.5', tone === 'danger' ? 'bg-danger text-white hover:bg-[#a31616]' : tone === 'active' ? 'bg-white text-ink' : tone === 'off' ? 'bg-stage text-on-dark-muted hover:bg-stage-line' : 'bg-stage text-on-dark hover:bg-stage-line')}>
+      className={cn('relative inline-flex h-12 min-w-11 items-center justify-center gap-2 rounded-control px-2.5 sm:min-w-12 sm:px-3 font-semibold transition-colors disabled:opacity-40 [&_svg]:size-5.5', tone === 'danger' ? 'bg-danger text-white hover:bg-[#a31616]' : tone === 'active' ? 'bg-white text-ink' : tone === 'off' ? 'bg-stage text-on-dark-muted hover:bg-stage-line' : 'bg-stage text-on-dark hover:bg-stage-line')}>
       {icon}{text && <span className="hidden sm:inline">{text}</span>}
       {!!badge && <span className="absolute -top-1.5 -right-1.5 min-w-5 rounded-full bg-white px-1.5 text-center text-xs leading-5 text-ink">{badge > 99 ? '99+' : badge}</span>}
     </button>
@@ -52,6 +52,7 @@ export function Classroom({ slug, initial, guestsAllowed, startNow }: { slug: st
   const [since, setSince] = useState<number | null>(null);
   const spent = useRef(initial.spentS); // seconds, brought up to date when they leave
   const [asking, setAsking] = useState(false);
+  const [noShare, setNoShare] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const screenRef = useRef<HTMLVideoElement>(null);
   const joining = useRef(false);
@@ -298,12 +299,12 @@ export function Classroom({ slug, initial, guestsAllowed, startNow }: { slug: st
 
       {notice && <p role="alert" className="absolute inset-x-4 bottom-24 z-20 mx-auto max-w-md rounded-control bg-paper px-4 py-3 text-center font-medium text-ink">{notice}</p>}
 
-      <nav aria-label="Class controls" className="flex shrink-0 flex-wrap items-center justify-center gap-2 px-3 pt-2 pb-[max(12px,env(safe-area-inset-bottom))]">
+      <nav aria-label="Class controls" className="flex shrink-0 flex-wrap items-center justify-center gap-1 px-2 pt-2 min-[400px]:gap-2 sm:px-3 pb-[max(12px,env(safe-area-inset-bottom))]">
         <Control on={me?.mic} tone={me?.mic ? 'active' : 'off'} disabled={!live.can.mic} label={!live.can.mic ? 'The instructor has turned microphones off' : me?.mic ? 'Mute' : 'Unmute'} icon={me?.mic ? <Mic /> : <MicOff />} onClick={() => run(room!.setMic(!me?.mic))} />
         <Control on={!!me?.cam} tone={me?.cam ? 'active' : 'off'} disabled={!live.can.cam} label={!live.can.cam ? 'The instructor has turned cameras off' : me?.cam ? 'Turn camera off' : 'Turn camera on'} icon={me?.cam ? <Video /> : <VideoOff />} onClick={() => run(room!.setCam(!me?.cam))} />
         {me?.cam && !canShare() && <Control label="Switch camera" icon={<SwitchCamera />} onClick={() => run(room!.flipCamera())} />}
-        {live.can.screen && canShare() && <Control on={!!me?.screen} tone={me?.screen ? 'active' : undefined} label={me?.screen ? 'Stop sharing' : 'Share screen'} text={me?.screen ? 'Stop sharing' : 'Share screen'} icon={me?.screen ? <MonitorX /> : <MonitorUp />}
-          onClick={() => run(room!.setScreen(!me?.screen))} />}
+        {live.can.screen && (host || canShare()) && <Control on={!!me?.screen} tone={me?.screen ? 'active' : undefined} label={me?.screen ? 'Stop sharing' : 'Share screen'} text={me?.screen ? 'Stop sharing' : 'Share screen'} icon={me?.screen ? <MonitorX /> : <MonitorUp />}
+          onClick={() => (canShare() ? run(room!.setScreen(!me?.screen)) : setNoShare(true))} />}
         {!host && <Control on={!!me?.hand} tone={me?.hand ? 'active' : undefined} label={me?.hand ? 'Lower hand' : 'Raise hand'} icon={<Hand />} onClick={() => run(room!.raiseHand(!me?.hand))} />}
         <Control on={panel === 'chat'} label="Chat" badge={unread} icon={<MessageSquare />} onClick={() => open('chat')} />
         <Control on={panel === 'people'} label={desk.waiting.length ? `People, ${desk.waiting.length} waiting` : 'People'} badge={host ? desk.waiting.length + hands : undefined} icon={<Users />} onClick={() => open('people')} />
@@ -315,6 +316,9 @@ export function Classroom({ slug, initial, guestsAllowed, startNow }: { slug: st
           <Button variant="outline" onClick={leave}>Just leave</Button>
           <Button variant="danger" onClick={() => { setAsking(false); run(tell({ type: 'end' }).then(() => setEntry((e) => ({ ...e, state: 'over', class: { ...e.class, status: 'ended' } }))).then(() => room!.leave())); }}>End for everyone</Button>
         </div>
+      </Dialog>
+      <Dialog open={noShare} onClose={() => setNoShare(false)} title="Share from a computer">
+        <p>Phone browsers can’t share the screen. Open this class on a computer and tap the same button there.</p>
       </Dialog>
       <TopicDialog open={renaming} onClose={() => setRenaming(false)} topic={entry.class.title} action="Save"
         onSave={async (title) => { await tell({ type: 'rename', title }); retitle(title); setRenaming(false); }} />
