@@ -5,10 +5,14 @@ export const Panel = ({ className, children }: { className?: string; children: R
 
 export function Avatar({ name, src, className }: { name: string; src?: string | null; className?: string }) {
   const initials = name.split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase()).join('');
-  return src
-    // eslint-disable-next-line @next/next/no-img-element -- photos live in Connect's storage
-    ? <img src={src} alt="" className={cn('size-10 shrink-0 rounded-full object-cover', className)} />
-    : <span aria-hidden className={cn('grid size-10 shrink-0 place-items-center rounded-full bg-line text-sm font-semibold text-ink', className)}>{initials}</span>;
+  // The initials sit under the photo, so they show while it loads or if it can't
+  return (
+    <span aria-hidden className={cn('relative grid size-10 shrink-0 place-items-center overflow-hidden rounded-full bg-line text-sm font-semibold text-ink', className)}>
+      {initials}
+      {/* eslint-disable-next-line @next/next/no-img-element -- photos live in Connect's storage */}
+      {src && <img src={src} alt="" className="absolute inset-0 size-full object-cover" />}
+    </span>
+  );
 }
 
 export const Empty = ({ title, children }: { title: string; children?: ReactNode }) => (

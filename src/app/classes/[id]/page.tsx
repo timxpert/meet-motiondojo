@@ -1,6 +1,7 @@
 import { ExternalLink } from 'lucide-react';
 import Link from 'next/link';
-import { ClassManage, CopyLink } from '@/components/class-actions';
+import { ClassManage } from '@/components/class-actions';
+import { Invite } from '@/components/invite';
 import { ClassStatus } from '@/components/class-list';
 import { Shell } from '@/components/shell';
 import { Panel } from '@/components/ui/bits';
@@ -8,16 +9,17 @@ import { buttonVariants } from '@/components/ui/button';
 import { When } from '@/components/when';
 import { duration } from '@/lib/format';
 import type { ClassFull } from '@/lib/types';
-import { load } from '@/server/page';
+import { load, query, type Search } from '@/server/page';
 import { member } from '@/server/session';
 
 export const metadata = { title: 'Class' };
 const RECORDING = { requested: 'Starting', recording: 'Recording', processing: 'Saving', failed: 'Failed.' } as const;
 
-export default async function ClassPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function ClassPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Search }) {
   const { id } = await params;
   const me = await member(`/classes/${id}`);
   const c = await load<ClassFull>('meet_class_get', { actor: me.id, ref: id });
+  const invite = Boolean((await query(searchParams)).get('invite'));
   const open = c.status === 'scheduled' || c.status === 'live';
   return (
     <Shell me={me}>
@@ -27,7 +29,7 @@ export default async function ClassPage({ params }: { params: Promise<{ id: stri
         <p className="text-muted"><When iso={c.startsAt} />{c.instructor && ` with ${c.instructor.name}`}</p>
         <div className="mt-6 flex flex-wrap gap-2.5">
           {open && <Link href={`/room/${c.slug}`} className={buttonVariants({ size: 'md' })}>{c.status === 'live' ? 'Join' : 'Open'}</Link>}
-          {c.canManage && open && c.guestsAllowed && <CopyLink id={c.id} />}
+          {c.canManage && open && <Invite id={c.id} title={c.title} now={invite} />}
           {c.canManage && c.status === 'scheduled' && <Link href={`/classes/schedule?edit=${c.slug}`} className={buttonVariants({ variant: 'outline' })}>Edit</Link>}
           {c.canManage && ['live', 'ended'].includes(c.status) && <Link href={`/attendance?class=${c.id}`} className={buttonVariants({ variant: 'outline' })}>Attendance</Link>}
           {c.canManage && <ClassManage c={c} admin={me.role === 'admin'} />}

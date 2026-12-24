@@ -174,6 +174,25 @@ test('chat stays in the class, and the instructor can pause it', async () => {
   assert.equal((await rpc<unknown[]>('meet_chat_list', { actor: s1, guest: null, cid: c.id })).length, 3);
 });
 
+test('people in a class show the name and photo they have in Connect right now', async () => {
+  const c = await live(ada, { waitingRoom: true });
+  await knock(ada, c.id);
+  const k = await knock(s1, c.id);
+  type Faces = Record<string, { name: string; photo: string | null }>;
+  const faces = (actor: string) => rpc<Faces>('meet_faces', { actor, guest: null, cid: c.id });
+  const before = await sql(`select name from profiles where id = '${s1}'`);
+  await sql(`update profiles set name = 'New Name', avatar_url = 'https://x.test/new.jpg' where id = '${s1}'`);
+  assert.equal((await rpc<{ photo: string }[]>('meet_waiting', { actor: ada, cid: c.id }))[0].photo, 'https://x.test/new.jpg');
+  assert.equal(await code(faces(s1)), 'not_in_class'); // still waiting outside
+  assert.equal((await faces(ada))[k.participant], undefined);
+  await rpc('meet_decide', { actor: ada, cid: c.id, pid: k.participant, decision: 'admitted' });
+  assert.deepEqual((await faces(ada))[k.participant], { name: 'New Name', photo: 'https://x.test/new.jpg' });
+  assert.equal(((await knock(s1, c.id)) as unknown as { photo: string }).photo, 'https://x.test/new.jpg');
+  assert.equal(await code(faces(s2)), 'not_found'); // never came
+  assert.deepEqual((await rpc<{ faces: Faces }>('meet_recorder_room', { cid: c.id })).faces[k.participant], { name: 'New Name', photo: 'https://x.test/new.jpg' });
+  await sql(`update profiles set name = '${before}', avatar_url = null where id = '${s1}'`);
+});
+
 test('attendance counts real connections only, merges overlaps and survives webhooks out of order', async () => {
   const c = await live(ada);
   const k = await knock(s1, c.id);

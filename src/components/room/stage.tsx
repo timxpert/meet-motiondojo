@@ -21,7 +21,7 @@ export function Video({ room, track, mirror, fit, videoRef }: { room: LiveRoom; 
 export function Tile({ room, peer, className, large }: { room: LiveRoom; peer: Peer; className?: string; large?: boolean }) {
   return (
     <div className={cn('relative grid min-h-0 min-w-0 place-items-center overflow-hidden rounded-[14px] bg-stage outline-2 -outline-offset-2 outline-transparent', peer.speaking && 'outline-white', className)}>
-      {peer.cam ? <div className="absolute inset-0"><Video room={room} track={peer.cam} mirror={peer.me} fit="cover" /></div> : <Avatar name={peer.name} className={cn('bg-stage-line text-on-dark', large ? 'size-24 text-3xl' : 'size-12 text-base')} />}
+      {peer.cam ? <div className="absolute inset-0"><Video room={room} track={peer.cam} mirror={peer.me} fit="cover" /></div> : <Avatar name={peer.name} src={peer.photo} className={cn('bg-stage-line text-on-dark', large ? 'size-24 text-3xl' : 'size-12 text-base')} />}
       <span className="absolute bottom-1.5 left-1.5 flex max-w-[calc(100%-12px)] items-center gap-1.5 rounded-lg bg-ink/80 px-2 py-1 text-[13px] text-on-dark">
         {!peer.mic && <MicOff className="size-3.5 shrink-0 text-on-dark-muted" aria-label="Muted" />}
         <span className="truncate">{peer.me ? 'You' : peer.name}</span>

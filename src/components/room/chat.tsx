@@ -2,14 +2,15 @@
 import { Megaphone, SendHorizontal } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { Avatar } from '@/components/ui/bits';
 import { cn } from '@/lib/cn';
-import type { ChatRow } from '@/lib/types';
+import type { ChatRow, Faces } from '@/lib/types';
 
 const time = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 // Links people paste become tappable; everything else stays text
 const withLinks = (s: string) => s.split(/(https?:\/\/[^\s]+)/g).map((part, i) => (i % 2 ? <a key={i} href={part} target="_blank" rel="noopener noreferrer" className="break-all text-on-dark underline">{part}</a> : part));
 
-export function Chat({ rows, me, host, open, onSay }: { rows: ChatRow[]; me: string; host: boolean; open: boolean; onSay: (body: string, kind: 'message' | 'announcement') => Promise<void> }) {
+export function Chat({ rows, faces, me, host, open, onSay }: { rows: ChatRow[]; faces: Faces; me: string; host: boolean; open: boolean; onSay: (body: string, kind: 'message' | 'announcement') => Promise<void> }) {
   const [text, setText] = useState('');
   const [announce, setAnnounce] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -36,7 +37,9 @@ export function Chat({ rows, me, host, open, onSay }: { rows: ChatRow[]; me: str
         {!rows.length && <li className="pt-6 text-center text-on-dark-muted">No messages yet</li>}
         {rows.map((m) =>
           m.kind === 'system' ? <li key={m.id} className="text-center text-[13px] text-on-dark-muted">{m.body}</li> : (
-            <li key={m.id} className={cn(m.kind === 'announcement' && 'rounded-control bg-white p-3 text-ink')}>
+            <li key={m.id} className={cn('flex gap-2.5', m.kind === 'announcement' && 'rounded-control bg-white p-3 text-ink')}>
+              <Avatar name={m.author} src={m.by ? faces[m.by]?.photo : null} className="size-8 bg-stage-line text-[13px] text-on-dark" />
+              <div className="min-w-0 flex-1">
               <p className="flex items-baseline gap-2 text-[13px]">
                 {m.kind === 'announcement' && <Megaphone className="size-3.5 self-center" aria-label="Announcement" />}
                 <span className="font-semibold">{m.by === me ? 'You' : m.author}</span>
@@ -44,6 +47,7 @@ export function Chat({ rows, me, host, open, onSay }: { rows: ChatRow[]; me: str
                 <time className={m.kind === 'announcement' ? 'text-muted' : 'text-on-dark-muted'} dateTime={m.at}>{time(m.at)}</time>
               </p>
               <p className="break-words whitespace-pre-wrap">{withLinks(m.body)}</p>
+              </div>
             </li>
           ))}
         <div ref={end} />

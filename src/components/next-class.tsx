@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import type { ClassCard } from '@/lib/types';
 import { buttonVariants } from './ui/button';
+import { Invite } from './invite';
 import { When } from './when';
 
 function countdown(ms: number) {
@@ -15,7 +16,7 @@ function countdown(ms: number) {
 }
 
 /** The next class, how long until it starts, and the way in */
-export function NextClass({ c, now: start }: { c: ClassCard; now: number }) {
+export function NextClass({ c, now: start, canInvite }: { c: ClassCard; now: number; canInvite: boolean }) {
   const [now, setNow] = useState(start);
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 15_000);
@@ -33,6 +34,7 @@ export function NextClass({ c, now: start }: { c: ClassCard; now: number }) {
           <p className="text-on-dark-muted"><When iso={c.startsAt} as="short" /></p>
         </div>
         <div className="flex flex-wrap gap-2.5">
+          {canInvite && <Invite id={c.id} title={c.title} variant="dark" size="lg" />}
           {!open && <Link href={`/classes/${c.slug}`} className={buttonVariants({ variant: 'light', size: 'lg' })}>Open</Link>}
           {open && <Link href={`/room/${c.slug}`} className={buttonVariants({ variant: 'light', size: 'lg' })}>{c.status === 'live' ? 'Join' : 'Open'}</Link>}
         </div>

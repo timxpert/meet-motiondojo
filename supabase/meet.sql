@@ -649,6 +649,23 @@ language sql stable as $$
   select case when p.kind = 'host' then '{"mic": true, "cam": true, "screen": true}'::jsonb else c.media || p.media end
 $$;
 
+-- Everyone let into a class, by participant id: the name and photo from their
+-- Connect profile as it is now. Guests only have the name they typed.
+create or replace function public.meet_class_faces(cid uuid) returns jsonb
+language sql stable security definer set search_path = public as $$
+  select coalesce(jsonb_object_agg(p.id, jsonb_build_object('name', coalesce(pr.name, p.name), 'photo', pr.avatar_url)), '{}')
+  from public.meet_participants p left join public.profiles pr on pr.id = p.user_id
+  where p.class_id = cid and p.admission = 'admitted'
+$$;
+
+create or replace function public.meet_faces(actor uuid, guest uuid, cid uuid) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare p public.meet_participants := public.meet_whoami(actor, guest, cid);
+begin
+  if p.admission <> 'admitted' then raise exception 'not_in_class'; end if;
+  return public.meet_class_faces(cid);
+end $$;
+
 -- Ask to enter. Called again every few seconds while waiting.
 --   state: 'waiting' (class not started, or not let in yet), 'in', 'rejected',
 --          'removed', 'over', 'full'
@@ -687,7 +704,7 @@ begin
     if inside >= cfg.max_participants then state := 'full'; end if;
   end if;
   return jsonb_build_object('state', state, 'class', public.meet_card(c), 'participant', p.id, 'name', p.name, 'kind', p.kind,
-    'started', c.status = 'live', 'media', public.meet_media(c, p), 'chatOpen', c.chat_open, 'classMedia', c.media,
+    'photo', (select avatar_url from public.profiles where id = p.user_id), 'started', c.status = 'live', 'media', public.meet_media(c, p), 'chatOpen', c.chat_open, 'classMedia', c.media,
     'recording', exists (select 1 from public.meet_recordings r where r.class_id = c.id and r.status = 'recording'),
     'roomId', case when state = 'in' then c.room_id end);
 end $$;
@@ -706,7 +723,7 @@ end $$;
 
 create or replace function public.meet_recorder_room(cid uuid) returns jsonb
 language sql stable security definer set search_path = public as $$
-  select jsonb_build_object('roomId', case when status = 'live' then room_id end, 'title', title) from public.meet_classes where id = cid
+  select jsonb_build_object('roomId', case when status = 'live' then room_id end, 'title', title, 'faces', public.meet_class_faces(cid)) from public.meet_classes where id = cid
 $$;
 
 create or replace function public.meet_class_start(actor uuid, cid uuid) returns jsonb
@@ -758,8 +775,9 @@ begin
   perform public.meet_manage(actor, cid);
   -- The instructor's classroom asks this every few seconds, which also shows they're still there
   update public.meet_participants set last_seen_at = now() where class_id = cid and user_id = actor;
-  return (select coalesce(jsonb_agg(jsonb_build_object('id', id, 'name', name, 'kind', kind) order by created_at), '[]')
-          from public.meet_participants where class_id = cid and admission = 'waiting' and last_seen_at > now() - interval '40 seconds');
+  return (select coalesce(jsonb_agg(jsonb_build_object('id', p.id, 'name', coalesce(pr.name, p.name), 'photo', pr.avatar_url, 'kind', p.kind) order by p.created_at), '[]')
+          from public.meet_participants p left join public.profiles pr on pr.id = p.user_id
+          where p.class_id = cid and p.admission = 'waiting' and p.last_seen_at > now() - interval '40 seconds');
 end $$;
 
 -- decision: 'admitted' | 'rejected' | 'removed'. ids null = everyone waiting.

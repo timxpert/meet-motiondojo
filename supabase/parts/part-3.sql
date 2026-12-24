@@ -20,6 +20,19 @@ create or replace function public.meet_media(c public.meet_classes, p public.mee
 language sql stable as $$
 select case when p.kind = 'host' then '{"mic": true, "cam": true, "screen": true}'::jsonb else c.media || p.media end
 $$;
+create or replace function public.meet_class_faces(cid uuid) returns jsonb
+language sql stable security definer set search_path = public as $$
+select coalesce(jsonb_object_agg(p.id, jsonb_build_object('name', coalesce(pr.name, p.name), 'photo', pr.avatar_url)), '{}')
+from public.meet_participants p left join public.profiles pr on pr.id = p.user_id
+where p.class_id = cid and p.admission = 'admitted'
+$$;
+create or replace function public.meet_faces(actor uuid, guest uuid, cid uuid) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare p public.meet_participants := public.meet_whoami(actor, guest, cid);
+begin
+if p.admission <> 'admitted' then raise exception 'not_in_class'; end if;
+return public.meet_class_faces(cid);
+end $$;
 create or replace function public.meet_knock(actor uuid, guest uuid, ref text) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare
@@ -53,7 +66,7 @@ select count(distinct a.participant_id) into inside from public.meet_attendance 
 if inside >= cfg.max_participants then state := 'full'; end if;
 end if;
 return jsonb_build_object('state', state, 'class', public.meet_card(c), 'participant', p.id, 'name', p.name, 'kind', p.kind,
-'started', c.status = 'live', 'media', public.meet_media(c, p), 'chatOpen', c.chat_open, 'classMedia', c.media,
+'photo', (select avatar_url from public.profiles where id = p.user_id), 'started', c.status = 'live', 'media', public.meet_media(c, p), 'chatOpen', c.chat_open, 'classMedia', c.media,
 'recording', exists (select 1 from public.meet_recordings r where r.class_id = c.id and r.status = 'recording'),
 'roomId', case when state = 'in' then c.room_id end);
 end $$;
@@ -68,7 +81,7 @@ return (public.meet_manage(actor, cid)).room_id;
 end $$;
 create or replace function public.meet_recorder_room(cid uuid) returns jsonb
 language sql stable security definer set search_path = public as $$
-select jsonb_build_object('roomId', case when status = 'live' then room_id end, 'title', title) from public.meet_classes where id = cid
+select jsonb_build_object('roomId', case when status = 'live' then room_id end, 'title', title, 'faces', public.meet_class_faces(cid)) from public.meet_classes where id = cid
 $$;
 create or replace function public.meet_class_start(actor uuid, cid uuid) returns jsonb
 language plpgsql security definer set search_path = public as $$
@@ -114,8 +127,9 @@ language plpgsql security definer set search_path = public as $$
 begin
 perform public.meet_manage(actor, cid);
 update public.meet_participants set last_seen_at = now() where class_id = cid and user_id = actor;
-return (select coalesce(jsonb_agg(jsonb_build_object('id', id, 'name', name, 'kind', kind) order by created_at), '[]')
-from public.meet_participants where class_id = cid and admission = 'waiting' and last_seen_at > now() - interval '40 seconds');
+return (select coalesce(jsonb_agg(jsonb_build_object('id', p.id, 'name', coalesce(pr.name, p.name), 'photo', pr.avatar_url, 'kind', p.kind) order by p.created_at), '[]')
+from public.meet_participants p left join public.profiles pr on pr.id = p.user_id
+where p.class_id = cid and p.admission = 'waiting' and p.last_seen_at > now() - interval '40 seconds');
 end $$;
 create or replace function public.meet_decide(actor uuid, cid uuid, pid uuid, decision text) returns int
 language plpgsql security definer set search_path = public as $$
@@ -230,23 +244,6 @@ insert into public.meet_recording_jobs (recording_id, source_url, total_bytes) v
 on conflict (recording_id) do update set source_url = excluded.source_url, total_bytes = excluded.total_bytes,
 attempts = 0, locked_until = null, done_at = null, last_error = null;
 end $$;
-create or replace function public.meet_copy_claim(seconds int) returns jsonb
-language plpgsql security definer set search_path = public as $$
-declare j public.meet_recording_jobs; cid uuid;
-begin
-select * into j from public.meet_recording_jobs
-where done_at is null and attempts < 12 and (locked_until is null or locked_until < now())
-order by created_at limit 1 for update skip locked;
-if not found then return null; end if;
-update public.meet_recording_jobs set locked_until = now() + make_interval(secs => seconds) where recording_id = j.recording_id;
-select class_id into cid from public.meet_recordings where id = j.recording_id;
-return jsonb_build_object('id', j.recording_id, 'classId', cid, 'url', j.source_url, 'provider', (select provider_id from public.meet_recordings where id = j.recording_id), 'bytes', j.total_bytes, 'uploadId', j.upload_id, 'parts', j.parts);
-end $$;
-create or replace function public.meet_copy_progress(rid uuid, upload text, parts jsonb, bytes bigint, seconds int) returns void
-language sql security definer set search_path = public as $$
-update public.meet_recording_jobs set upload_id = upload, parts = meet_copy_progress.parts, total_bytes = bytes, attempts = 0,
-locked_until = now() + make_interval(secs => seconds) where recording_id = rid
-$$;
 do $$
 declare t text;
 begin

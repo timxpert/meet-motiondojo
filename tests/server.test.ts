@@ -28,6 +28,7 @@ const routes = {
   enter: await import('../src/app/api/classes/[id]/enter/route'),
   chat: await import('../src/app/api/classes/[id]/chat/route'),
   share: await import('../src/app/api/classes/[id]/share/route'),
+  faces: await import('../src/app/api/classes/[id]/faces/route'),
   frame: await import('../src/app/api/classes/[id]/frame/route'),
   guest: await import('../src/app/api/guest/route'),
   recorder: await import('../src/app/api/recorder/route'),
@@ -162,7 +163,13 @@ test('a guest gets into one class, after the instructor lets them in', async () 
   assert.deepEqual([k.state, k.token], ['waiting', null]);
   await tell(teacher, c.id, { type: 'decide', participant: k.participant, decision: 'admitted' });
   assert.equal((await g.send(routes.enter.POST, {}, { id: c.id })).json.state, 'in');
+  const faces = (await g.send(routes.faces.GET, undefined, { id: c.id, method: 'GET' })).json as unknown as Record<string, { name: string }>;
+  assert.equal(faces[k.participant as string].name, 'Tola');
   const other = await schedule();
+  assert.equal((await g.send(routes.faces.GET, undefined, { id: other.id, method: 'GET' })).status, 404);
+  await tell(teacher, c.id, { type: 'guests', allowed: false });
+  assert.match(await link(), /\/room\//); // still a link for students, who sign in
+  await tell(teacher, c.id, { type: 'guests', allowed: true });
   assert.equal((await g.send(routes.enter.POST, {}, { id: other.id })).status, 404);
   assert.equal((await g.send(routes.classes.POST, form())).status, 401);
 });

@@ -8,6 +8,8 @@ export type Peer = {
   /** The participant id the server put in the join token, or 'recorder' */
   person: string;
   name: string;
+  /** Their photo in Connect. Added by useFaces: the video service doesn't know it. */
+  photo?: string | null;
   host: boolean;
   me: boolean;
   mic: boolean;

@@ -1,13 +1,15 @@
 'use client';
-import { Circle, Hand, Link2, MessageSquare, Mic, MicOff, MonitorUp, MonitorX, PhoneOff, SwitchCamera, Users, Video, VideoOff, Volume2, WifiOff, X } from 'lucide-react';
+import { Circle, Hand, MessageSquare, Mic, MicOff, MonitorUp, MonitorX, PhoneOff, SwitchCamera, UserPlus, Users, Video, VideoOff, Volume2, WifiOff, X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { cn } from '@/lib/cn';
 import { api, RequestError } from '@/lib/request';
-import type { ChatRow, Entry, Media } from '@/lib/types';
+import type { ChatRow, Entry, Faces, Media } from '@/lib/types';
 import { createRoom, type LiveRoom, type Peer, type RoomState } from '@/video';
+import { InviteDialog } from '@/components/invite';
 import { Chat } from './chat';
+import { useFaces } from './faces';
 import { Lobby, type Wants } from './lobby';
 import { People, type HostTools, type Waiting } from './people';
 import { Stage } from './stage';
@@ -54,7 +56,8 @@ export function Classroom({ slug, initial, guestsAllowed, startNow }: { slug: st
   const host = entry.kind === 'host';
   const id = entry.class.id;
   const here = live.status === 'in' || live.status === 'reconnecting';
-  const me = live.peers.find((p) => p.me);
+  const { peers, faces } = useFaces(live.peers, () => api<Faces>(`classes/${id}/faces`));
+  const me = peers.find((p) => p.me);
 
   const say = useCallback((e: unknown) => setNotice(e instanceof RequestError ? e.message : 'That didn’t work. Try again.'), []);
   const run = useCallback((job: Promise<unknown>) => void job.catch(say), [say]);
@@ -125,7 +128,6 @@ export function Classroom({ slug, initial, guestsAllowed, startNow }: { slug: st
   const share = useCallback(async () => {
     const { link: l } = await api<{ link: string }>(`classes/${id}/share`, 'POST', {});
     setLink(l);
-    await navigator.clipboard?.writeText(l).catch(() => {});
   }, [id]);
 
   // "New class" on the dashboard: straight in, with the link ready to send
@@ -242,7 +244,7 @@ export function Classroom({ slug, initial, guestsAllowed, startNow }: { slug: st
     setGuests: (on) => { setGuests(on); run(tell({ type: 'guests', allowed: on })); },
     record: (on) => run(tell({ type: on ? 'record' : 'stop-recording' })),
   } : null;
-  const hands = live.peers.filter((p) => p.hand && !p.me).length;
+  const hands = peers.filter((p) => p.hand && !p.me).length;
 
   return (
     <div className="on-dark fixed inset-0 flex flex-col bg-ink text-on-dark">
@@ -251,18 +253,18 @@ export function Classroom({ slug, initial, guestsAllowed, startNow }: { slug: st
         <img src="/icon-192.png" alt="" className="size-8 rounded-lg" />
         <h1 className="min-w-0 flex-1 truncate text-lg">{entry.class.title}</h1>
         {(live.recording || tools?.recording === 'on') && <span role="status" className="flex items-center gap-1.5 text-sm font-semibold"><Circle className="size-3 fill-[#ff3b30] text-[#ff3b30]" aria-hidden />Recording</span>}
-        {host && guests && <Button variant="dark" size="sm" onClick={() => run(share())}><Link2 /><span className="hidden sm:inline">Copy link</span><span className="sr-only sm:hidden">Copy link</span></Button>}
+        {host && <Button variant="light" size="sm" onClick={() => run(share())}><UserPlus />Invite</Button>}
       </header>
       {(live.status === 'reconnecting' || live.status === 'lost') && <p role="status" className="flex items-center justify-center gap-2 bg-white px-4 py-2 font-semibold text-ink"><WifiOff className="size-4.5" />Reconnecting…</p>}
       {live.soundBlocked && <button type="button" onClick={() => run(room!.playSound())} className="flex items-center justify-center gap-2 bg-white px-4 py-2.5 font-semibold text-ink"><Volume2 className="size-4.5" />Tap to hear</button>}
       {banner && <div role="status" className="flex items-start gap-3 bg-white px-4 py-2.5 text-ink"><p className="flex-1 break-words">{banner}</p><button type="button" onClick={() => setBanner('')} aria-label="Dismiss"><X className="size-5" /></button></div>}
 
       <div className="relative flex min-h-0 flex-1">
-        <main className="flex min-w-0 flex-1 flex-col"><Stage room={room!} peers={live.peers} screenRef={screenRef} /></main>
+        <main className="flex min-w-0 flex-1 flex-col"><Stage room={room!} peers={peers} screenRef={screenRef} /></main>
         {panel && (
           <aside className="absolute inset-0 z-10 flex flex-col bg-stage md:static md:m-2.5 md:ml-0 md:w-88 md:rounded-[14px]" aria-label={panel === 'chat' ? 'Chat' : 'People'}>
             <div className="flex items-center justify-between border-b border-stage-line py-2 pr-2 pl-4"><h2>{panel === 'chat' ? 'Chat' : 'People'}</h2><Button variant="panel" size="icon" onClick={() => setPanel(null)} aria-label="Close panel"><X /></Button></div>
-            {panel === 'chat' ? <Chat rows={rows} me={entry.participant} host={host} open={chatOpen} onSay={(body, kind) => api(`classes/${id}/chat`, 'POST', { body, kind }).then(() => {}, (e) => { say(e); throw e; })} /> : <People peers={live.peers} tools={tools} />}
+            {panel === 'chat' ? <Chat rows={rows} faces={faces} me={entry.participant} host={host} open={chatOpen} onSay={(body, kind) => api(`classes/${id}/chat`, 'POST', { body, kind }).then(() => {}, (e) => { say(e); throw e; })} /> : <People peers={peers} tools={tools} />}
           </aside>
         )}
       </div>
@@ -295,9 +297,7 @@ export function Classroom({ slug, initial, guestsAllowed, startNow }: { slug: st
           <Button variant="danger" onClick={() => { setAsking(false); run(tell({ type: 'end' }).then(() => setEntry((e) => ({ ...e, state: 'over', class: { ...e.class, status: 'ended' } }))).then(() => room!.leave())); }}>End for everyone</Button>
         </div>
       </Dialog>
-      <Dialog open={Boolean(link)} onClose={() => setLink('')} title="Link copied">
-        <input readOnly value={link} aria-label="Class link" onFocus={(e) => e.target.select()} className="h-11 w-full rounded-control border border-[#c4c4c4] px-3" />
-      </Dialog>
+      <InviteDialog link={link} title={entry.class.title} onClose={() => setLink('')} />
       <Dialog open={shareHelp} onClose={() => setShareHelp(false)} title="Phones can’t share their screen">
         <p>Mirror your phone to a computer, then join and share from there.</p>
       </Dialog>

@@ -1,4 +1,18 @@
 -- Motion Dojo Meet, part 5 of 5
+create or replace function public.meet_attendance_list(actor uuid, page int) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare r text := public.meet_need(actor, 'admin', 'instructor', 'student');
+begin
+return (
+with hits as (
+select c, a.seconds, a.reconnects, a.first_in, count(*) over () as total, row_number() over (order by c.starts_at desc) as n
+from public.meet_classes c left join public.meet_attended a on a.class_id = c.id and a.user_id = actor
+where c.status in ('live', 'ended') and case r when 'admin' then true when 'instructor' then c.instructor_id = actor else a.user_id is not null end
+order by n limit 20 offset 20 * greatest(coalesce(page, 1) - 1, 0))
+select jsonb_build_object('total', coalesce(max(total), 0), 'items', coalesce(jsonb_agg(jsonb_build_object(
+'class', public.meet_card(c), 'seconds', seconds, 'reconnects', reconnects, 'joinedAt', first_in,
+'attended', case when r <> 'student' then (select count(*) from public.meet_attended x where x.class_id = (c).id and x.kind <> 'host') end) order by n), '[]')) from hits);
+end $$;
 create or replace function public.meet_attendance_export(actor uuid, from_ date, to_ date) returns jsonb
 language plpgsql stable security definer set search_path = public, auth as $$
 begin

@@ -1,5 +1,5 @@
 'use client';
-import { Check, Copy, Trash2 } from 'lucide-react';
+import { Trash2 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { api } from '@/lib/request';
@@ -42,22 +42,6 @@ export function JoinBox() {
       <Button type="submit" variant="ghost" size="lg" disabled={!text.trim()}>Join</Button>
     </form>
   );
-}
-
-/** One link for everyone: students go straight in, anyone else asks to join */
-export function CopyLink({ id }: { id: string }) {
-  const [copied, setCopied] = useState(false);
-  const [error, setError] = useState('');
-  const go = async () => {
-    try {
-      const { link } = await api<{ link: string }>(`classes/${id}/share`, 'POST', {});
-      await navigator.clipboard.writeText(link);
-      setCopied(true);
-    } catch (e) {
-      setError((e as Error).message);
-    }
-  };
-  return <><Button variant="outline" onClick={go}>{copied ? <Check /> : <Copy />}{copied ? 'Link copied' : 'Copy link'}</Button><Problem className="order-last w-full">{error}</Problem></>;
 }
 
 export function ClassManage({ c, admin }: { c: ClassFull; admin: boolean }) {

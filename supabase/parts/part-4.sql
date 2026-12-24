@@ -1,4 +1,21 @@
 -- Motion Dojo Meet, part 4 of 5
+create or replace function public.meet_copy_claim(seconds int) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare j public.meet_recording_jobs; cid uuid;
+begin
+select * into j from public.meet_recording_jobs
+where done_at is null and attempts < 12 and (locked_until is null or locked_until < now())
+order by created_at limit 1 for update skip locked;
+if not found then return null; end if;
+update public.meet_recording_jobs set locked_until = now() + make_interval(secs => seconds) where recording_id = j.recording_id;
+select class_id into cid from public.meet_recordings where id = j.recording_id;
+return jsonb_build_object('id', j.recording_id, 'classId', cid, 'url', j.source_url, 'provider', (select provider_id from public.meet_recordings where id = j.recording_id), 'bytes', j.total_bytes, 'uploadId', j.upload_id, 'parts', j.parts);
+end $$;
+create or replace function public.meet_copy_progress(rid uuid, upload text, parts jsonb, bytes bigint, seconds int) returns void
+language sql security definer set search_path = public as $$
+update public.meet_recording_jobs set upload_id = upload, parts = meet_copy_progress.parts, total_bytes = bytes, attempts = 0,
+locked_until = now() + make_interval(secs => seconds) where recording_id = rid
+$$;
 create or replace function public.meet_copy_release(rid uuid, reason text) returns void
 language plpgsql security definer set search_path = public as $$
 declare n int;
@@ -189,20 +206,6 @@ return jsonb_build_object('class', public.meet_card(c),
 'studentId', (select e.student_id from public.enrolments e join auth.users u on lower(u.email) = lower(e.email) where u.id = a.user_id),
 'joinedAt', a.first_in, 'leftAt', a.last_out, 'seconds', a.seconds, 'reconnects', a.reconnects) order by a.kind <> 'host', a.name), '[]')
 from public.meet_attended a where a.class_id = cid));
-end $$;
-create or replace function public.meet_attendance_list(actor uuid, page int) returns jsonb
-language plpgsql stable security definer set search_path = public as $$
-declare r text := public.meet_need(actor, 'admin', 'instructor', 'student');
-begin
-return (
-with hits as (
-select c, a.seconds, a.reconnects, a.first_in, count(*) over () as total, row_number() over (order by c.starts_at desc) as n
-from public.meet_classes c left join public.meet_attended a on a.class_id = c.id and a.user_id = actor
-where c.status in ('live', 'ended') and case r when 'admin' then true when 'instructor' then c.instructor_id = actor else a.user_id is not null end
-order by n limit 20 offset 20 * greatest(coalesce(page, 1) - 1, 0))
-select jsonb_build_object('total', coalesce(max(total), 0), 'items', coalesce(jsonb_agg(jsonb_build_object(
-'class', public.meet_card(c), 'seconds', seconds, 'reconnects', reconnects, 'joinedAt', first_in,
-'attended', case when r <> 'student' then (select count(*) from public.meet_attended x where x.class_id = (c).id and x.kind <> 'host') end) order by n), '[]')) from hits);
 end $$;
 do $$
 declare t text;

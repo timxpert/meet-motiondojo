@@ -66,7 +66,7 @@ export function ScheduleForm({ options, me, edit }: { options: FormOptions; me: 
         phase: phase ? Number(phase) : null, audience, audiencePhases: audience === 'phases' ? phases : [], students: audience === 'selected' ? students.map((s) => s.id) : [],
         objectives: String(f.get('objectives')).split('\n').map((s) => s.trim()).filter(Boolean), resources: resources.filter((r) => r.title.trim() && r.url.trim()), ...on,
       });
-      router.push(`/classes/${c.slug}`);
+      router.push(`/classes/${c.slug}${edit ? '' : '?invite=1'}`);
       router.refresh();
     } catch (e) {
       setError(e instanceof RangeError ? 'Pick a date and a start time.' : (e as Error).message);

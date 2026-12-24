@@ -25,7 +25,7 @@ export default async function DashboardPage() {
         <JoinBox />
       </div>
       <div className="space-y-5">
-        {d.upcoming.length ? <NextClass c={d.upcoming[0]} now={Date.now()} /> : <p className="text-muted">No classes coming up</p>}
+        {d.upcoming.length ? <NextClass c={d.upcoming[0]} now={Date.now()} canInvite={me.role === 'admin' || d.upcoming[0].instructor?.id === me.id} /> : <p className="text-muted">No classes coming up</p>}
         <Classes title="Upcoming" href="/classes" items={d.upcoming.slice(1)} />
       </div>
     </Shell>

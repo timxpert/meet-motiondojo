@@ -21,9 +21,11 @@ export type Media = { mic: boolean; cam: boolean; screen: boolean };
 /** The answer to "let me in" */
 export type Entry = {
   state: 'waiting' | 'in' | 'rejected' | 'removed' | 'over' | 'full';
-  class: ClassCard; participant: string; name: string; kind: 'host' | 'student' | 'guest'; started: boolean;
+  class: ClassCard; participant: string; name: string; photo: string | null; kind: 'host' | 'student' | 'guest'; started: boolean;
   media: Media; classMedia: Media; chatOpen: boolean; recording: boolean; token: string | null;
 };
+/** Names and photos from Connect, by participant id */
+export type Faces = Record<string, { name: string; photo: string | null }>;
 export type ChatRow = { id: number; by: string | null; author: string; kind: 'message' | 'announcement' | 'system'; body: string; at: string; host: boolean };
 export type Usage = { minutes: number; recordingMinutes: number };
 export type Analytics = {

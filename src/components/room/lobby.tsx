@@ -3,6 +3,7 @@ import { Mic, MicOff, Video, VideoOff } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { Button, buttonVariants } from '@/components/ui/button';
+import { Avatar } from '@/components/ui/bits';
 import { When } from '@/components/when';
 import type { Entry } from '@/lib/types';
 
@@ -59,7 +60,7 @@ export function Lobby({ entry, ready, busy, onStart, onReady, recording }: { ent
     <div className="mx-auto grid w-full max-w-4xl items-center gap-8 md:grid-cols-[1.15fr_1fr]">
       <div>
         <div className="relative grid aspect-video place-items-center overflow-hidden rounded-panel bg-stage">
-          {cam ? <video ref={video} autoPlay playsInline muted className="absolute inset-0 size-full -scale-x-100 object-cover" /> : <VideoOff className="size-10 text-on-dark-muted" aria-hidden />}
+          {cam ? <video ref={video} autoPlay playsInline muted className="absolute inset-0 size-full -scale-x-100 object-cover" /> : <Avatar name={entry.name} src={entry.photo} className="size-24 bg-stage-line text-3xl text-on-dark" />}
         </div>
         <div className="mt-3 flex justify-center gap-2.5">
           <Button variant={mic ? 'light' : 'dark'} size="icon" className="size-13" aria-label={mic ? 'Mic on' : 'Mic off'} aria-pressed={mic} disabled={!entry.media.mic} onClick={() => setMic(!mic)}>{mic ? <Mic /> : <MicOff />}</Button>

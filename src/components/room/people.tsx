@@ -7,7 +7,7 @@ import { Switch } from '@/components/ui/form';
 import type { Media } from '@/lib/types';
 import type { Peer } from '@/video';
 
-export type Waiting = { id: string; name: string; kind: string };
+export type Waiting = { id: string; name: string; photo: string | null; kind: string };
 export type HostTools = {
   waiting: Waiting[]; media: Media; chatOpen: boolean; guests: boolean; recording: 'off' | 'starting' | 'on' | 'failed';
   decide: (id: string | null, d: 'admitted' | 'rejected') => void; remove: (p: Peer) => void; mute: (p: Peer) => void; muteAll: () => void; lower: (p: Peer) => void;
@@ -21,7 +21,7 @@ function Row({ p, tools }: { p: Peer; tools: HostTools | null }) {
   return (
     <li className="py-2">
       <div className="flex items-center gap-2.5">
-        <Avatar name={p.name} className="size-9 bg-stage-line text-on-dark" />
+        <Avatar name={p.name} src={p.photo} className="size-9 bg-stage-line text-on-dark" />
         <span className="min-w-0 flex-1"><span className="block truncate">{p.name}{p.me && ' (you)'}</span>{p.host && <span className="block text-[13px] text-on-dark-muted">Instructor</span>}</span>
         {p.hand && (tools ? <Button variant="light" size="icon" className="size-9" onClick={() => tools.lower(p)} aria-label={`Lower ${p.name}’s hand`} title="Lower hand"><Hand /></Button> : <Hand className="size-5 text-white" aria-label="Hand raised" />)}
         {manage && p.mic ? <Button variant="panel" size="icon" className="size-9" onClick={() => tools.mute(p)} aria-label={`Mute ${p.name}`} title="Mute"><Mic /></Button> : p.mic ? <Mic className="size-5" aria-label="Microphone on" /> : <MicOff className="size-5 text-on-dark-muted" aria-label="Muted" />}
@@ -53,7 +53,7 @@ export function People({ peers, tools }: { peers: Peer[]; tools: HostTools | nul
           <div className="mb-2 flex items-center justify-between gap-2"><h3>Waiting ({tools.waiting.length})</h3>{tools.waiting.length > 1 && <Button variant="light" size="sm" onClick={() => tools.decide(null, 'admitted')}>Let all in</Button>}</div>
           <ul className="space-y-2">
             {tools.waiting.map((w) => (
-              <li key={w.id} className="flex items-center gap-2"><span className="min-w-0 flex-1 truncate">{w.name}{w.kind === 'guest' && ' (guest)'}</span>
+              <li key={w.id} className="flex items-center gap-2"><Avatar name={w.name} src={w.photo} className="size-9 bg-stage text-on-dark" /><span className="min-w-0 flex-1 truncate">{w.name}{w.kind === 'guest' && ' (guest)'}</span>
                 <Button variant="light" size="sm" onClick={() => tools.decide(w.id, 'admitted')} aria-label={`Let ${w.name} in`}>Let in</Button>
                 <Button variant="dark" size="icon" className="size-9" onClick={() => tools.decide(w.id, 'rejected')} aria-label={`Turn ${w.name} away`}><X /></Button>
               </li>
