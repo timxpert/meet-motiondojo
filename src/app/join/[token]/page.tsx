@@ -1,7 +1,6 @@
 import { redirect } from 'next/navigation';
-import Link from 'next/link';
 import { Door } from '@/components/door';
-import { GuestForm } from '@/components/login-form';
+import { JoinWays } from '@/components/login-form';
 import { When } from '@/components/when';
 import { AppError } from '@/server/errors';
 import { rpc } from '@/server/deps';
@@ -19,8 +18,7 @@ export default async function Join({ params }: { params: Promise<{ token: string
   if (actor && (await rpc<boolean>('meet_may_attend', { actor, ref: i.slug }))) redirect(`/room/${i.slug}`);
   return (
     <Door title={i.title} lead={<><When iso={i.startsAt} />{i.instructor && ` with ${i.instructor}`}</>}>
-      <GuestForm token={token} />
-      {!actor && <p className="mt-5 text-center text-muted"><Link href={`/login?next=${encodeURIComponent(`/join/${token}`)}`} className="font-semibold text-ink underline">Sign in</Link></p>}
+      <JoinWays token={token} signedIn={Boolean(actor)} />
     </Door>
   );
 }

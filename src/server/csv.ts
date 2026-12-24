@@ -8,6 +8,6 @@ const cell = (v: unknown) => {
 export const attendanceCsv = (rows: ExportRow[]) =>
   '\ufeff' +
   [
-    ['Class', 'Class ID', 'Class start (UTC)', 'Name', 'Type', 'Member ID', 'Account ID', 'Joined (UTC)', 'Left (UTC)', 'Minutes attended', 'Reconnects'],
+    ['Class', 'Class ID', 'Class start (UTC)', 'Name', 'Type', 'Student ID', 'Account ID', 'Joined (UTC)', 'Left (UTC)', 'Minutes attended', 'Reconnects'],
     ...rows.map((r) => [r.class, r.classId, r.startsAt, r.name, r.kind, r.studentId, r.userId, r.joinedAt, r.leftAt, Math.round(r.seconds / 6) / 10, r.reconnects]),
   ].map((r) => r.map(cell).join(',')).join('\r\n');

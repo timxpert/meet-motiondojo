@@ -35,10 +35,10 @@ export function LoginForm({ next, notice }: { next: string; notice: string }) {
   return (
     <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void go(); }}>
       <Field label="Email"><Input type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} /></Field>
-      {way === 'id' && <Field label="Member ID"><Input required value={memberId} onChange={(e) => setMemberId(e.target.value)} placeholder="MD-XXXX-XXXX" autoCapitalize="characters" autoComplete="off" spellCheck={false} /></Field>}
+      {way === 'id' && <Field label="Student ID"><Input required value={memberId} onChange={(e) => setMemberId(e.target.value)} placeholder="MD-XXXX-XXXX" autoCapitalize="characters" autoComplete="off" spellCheck={false} /></Field>}
       <Problem>{error}</Problem>
       <Button type="submit" size="lg" className="w-full" disabled={busy}>{busy ? 'One moment…' : way === 'id' ? 'Sign in' : 'Email me a link'}</Button>
-      <button type="button" className="w-full py-2 text-center text-sm font-semibold text-ink underline" onClick={() => { setWay(way === 'id' ? 'link' : 'id'); setError(''); }}>{way === 'id' ? 'Use an email link' : 'Use a member ID'}</button>
+      <button type="button" className="w-full py-2 text-center text-sm font-semibold text-ink underline" onClick={() => { setWay(way === 'id' ? 'link' : 'id'); setError(''); }}>{way === 'id' ? 'Use an email link' : 'Use your student ID'}</button>
     </form>
   );
 }
@@ -57,7 +57,18 @@ export function Callback() {
   return error ? <div><Problem className="mb-4">{error}</Problem><a href="/login" className="font-semibold text-ink underline">Back to sign in</a></div> : <p role="status">Signing you in…</p>;
 }
 
-export function GuestForm({ token }: { token: string }) {
+/** What an invite link opens: students sign in, anyone else carries on as a guest. Someone signed in who isn't in this class can only be a guest. */
+export function JoinWays({ token, signedIn }: { token: string; signedIn: boolean }) {
+  const [guest, setGuest] = useState(signedIn);
+  return (
+    <>
+      {guest ? <GuestForm token={token} /> : <LoginForm next={`/join/${token}`} notice="" />}
+      {!signedIn && <><p className="my-4 text-center text-sm text-muted">or</p><Button variant="outline" size="lg" className="w-full" onClick={() => setGuest(!guest)}>{guest ? 'Sign in as a student' : 'Continue as guest'}</Button></>}
+    </>
+  );
+}
+
+function GuestForm({ token }: { token: string }) {
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');

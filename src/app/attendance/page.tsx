@@ -28,7 +28,7 @@ export default async function Attendance({ searchParams }: { searchParams: Searc
         <PageHead title={r.class.title}><a href={`/api/attendance?class=${r.class.id}`} className={buttonVariants({ variant: 'outline' })}>Download</a></PageHead>
         <p className="mb-6 text-muted"><When iso={r.class.startsAt} as="short" />, {students} of {r.expected} students</p>
         {r.rows.length ? (
-          <Panel className="overflow-x-auto p-2 sm:p-3"><table className="w-full"><thead><tr className="border-b border-line">{['Name', 'Type', 'Member ID', 'Joined', 'Left', 'Time in class', 'Reconnects'].map((h) => <th key={h} className={th}>{h}</th>)}</tr></thead>
+          <Panel className="overflow-x-auto p-2 sm:p-3"><table className="w-full"><thead><tr className="border-b border-line">{['Name', 'Type', 'Student ID', 'Joined', 'Left', 'Time in class', 'Reconnects'].map((h) => <th key={h} className={th}>{h}</th>)}</tr></thead>
             <tbody className="divide-y divide-line">{r.rows.map((x, i) => <tr key={i}><td className={`${td} font-medium`}>{x.name}</td><td className={td}>{KIND[x.kind]}</td><td className={td}>{x.studentId ?? ''}</td><td className={td}><When iso={x.joinedAt} as="time" /></td><td className={td}>{x.leftAt ? <When iso={x.leftAt} as="time" /> : 'Still here'}</td><td className={td}>{duration(x.seconds)}</td><td className={td}>{x.reconnects}</td></tr>)}</tbody></table></Panel>
         ) : <Empty title="Nobody joined yet" />}
       </Shell>
