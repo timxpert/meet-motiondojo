@@ -1,0 +1,166 @@
+import crypto from 'node:crypto';
+import { AppError } from '../errors';
+import { appUrl, need } from '../env';
+import type { Media, RecordingState, RoomEvent, Seat, VideoProvider } from '../video';
+
+/* 100ms, over its REST API (https://www.100ms.live/docs/server-side/v2). */
+
+const API = () => process.env.HMS_API_URL || 'https://api.100ms.live/v2';
+export const WEBHOOK_HEADER = 'x-meet-webhook';
+
+const b64 = (v: unknown) => Buffer.from(JSON.stringify(v)).toString('base64url');
+function jwt(claims: Record<string, unknown>, ttl: number) {
+  const now = Math.floor(Date.now() / 1000);
+  const body = `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ access_key: need('HMS_ACCESS_KEY'), version: 2, jti: crypto.randomUUID(), iat: now, nbf: now, exp: now + ttl, ...claims })}`;
+  return `${body}.${crypto.createHmac('sha256', need('HMS_APP_SECRET')).update(body).digest('base64url')}`;
+}
+
+async function call<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(API() + path, {
+      method,
+      headers: { Authorization: `Bearer ${jwt({ type: 'management' }, 600)}`, 'Content-Type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: AbortSignal.timeout(15_000),
+    });
+  } catch (e) {
+    if (e instanceof AppError) throw e;
+    throw new AppError('video_down', `${path}: ${(e as Error).message}`);
+  }
+  const text = await res.text();
+  if (!res.ok) throw new AppError('video_down', `${method} ${path} ${res.status}: ${text.slice(0, 300)}`);
+  return (text ? JSON.parse(text) : {}) as T;
+}
+
+/* 100ms gives permissions to roles, not people. So there's one student role per
+   combination: student-mic-cam, student-mic, student-watch... */
+const KEYS = ['mic', 'cam', 'screen'] as const;
+export const memberRole = (m: Media) => 'student-' + (KEYS.filter((k) => m[k]).join('-') || 'watch');
+export const allMemberMedia: Media[] = Array.from({ length: 8 }, (_, i) => ({ mic: !!(i & 1), cam: !!(i & 2), screen: !!(i & 4) }));
+const roleOf = (s: Seat) => (s.kind === 'member' ? memberRole(s.media) : s.kind);
+
+/** The 100ms template Meet needs. Applied by `npm run setup:100ms`. */
+export function template(name: string) {
+  const members = allMemberMedia.map(memberRole);
+  const everyone = ['host', ...members];
+  const publish = (m: Media, host: boolean) => ({
+    allowed: [m.mic && 'audio', m.cam && 'video', m.screen && 'screen'].filter(Boolean),
+    audio: { bitRate: 32, codec: 'opus' },
+    // Students' cameras are small tiles; the teacher's can fill the stage
+    video: host ? { bitRate: 850, codec: 'vp8', frameRate: 25, width: 1280, height: 720 } : { bitRate: 200, codec: 'vp8', frameRate: 15, width: 320, height: 240 },
+    // Sharp text and timelines matter more than smooth motion, but animation demos need more than a slideshow
+    screen: { bitRate: 2000, codec: 'vp8', frameRate: 20, width: 1920, height: 1080 },
+    simulcast: host
+      ? { video: { layers: [{ rid: 'f', scaleResolutionDownBy: 1, maxBitrate: 850, maxFramerate: 25 }, { rid: 'h', scaleResolutionDownBy: 2, maxBitrate: 300, maxFramerate: 25 }, { rid: 'q', scaleResolutionDownBy: 4, maxBitrate: 100, maxFramerate: 15 }] }, screen: {} }
+      : { video: {}, screen: {} },
+  });
+  const subscribe = {
+    subscribeToRoles: everyone,
+    maxSubsBitRate: 3200,
+    subscribeDegradation: { packetLossThreshold: 25, degradeGracePeriodSeconds: 1, recoverGracePeriodSeconds: 4 },
+  };
+  const none = { endRoom: false, removeOthers: false, mute: false, unmute: false, changeRole: false, sendRoomState: false, pollRead: false, pollWrite: false };
+  const role = (n: string, m: Media, host: boolean, priority: number) => ({
+    name: n,
+    publishParams: publish(m, host),
+    subscribeParams: subscribe,
+    // Ending the class and removing people go through our server, so the browser never needs those permissions
+    permissions: host ? { ...none, mute: true, changeRole: true } : none,
+    priority,
+    maxPeerCount: 0,
+  });
+  return {
+    name,
+    roles: {
+      host: role('host', { mic: true, cam: true, screen: true }, true, 1),
+      ...Object.fromEntries(allMemberMedia.map((m) => [memberRole(m), role(memberRole(m), m, false, 5)])),
+      recorder: role('recorder', { mic: false, cam: false, screen: false }, false, 10),
+    },
+  };
+}
+
+type Asset = { id: string; type: string; status: string; duration: number; size: number };
+type Job = { id: string; status: string; recording_assets: Asset[] | null };
+const job = (id: string) => call<Job>('GET', `/recordings/${encodeURIComponent(id)}`);
+const film = (j: Job) => j.recording_assets?.find((a) => a.type === 'room-composite' && a.status === 'completed');
+
+export const hundredms: VideoProvider = {
+  roleOf,
+
+  async createRoom(classId, title) {
+    // Asking again with the same name returns the same room, so two starts can't make two rooms
+    const room = await call<{ id: string }>('POST', '/rooms', {
+      name: `meet-${classId}`,
+      description: title,
+      template_id: need('HMS_TEMPLATE_ID'),
+      region: process.env.HMS_REGION || 'auto',
+      size: 300,
+      max_duration_seconds: 43200,
+      webhook: { url: `${appUrl()}/api/webhooks/100ms`, headers: { [WEBHOOK_HEADER]: need('HMS_WEBHOOK_SECRET') } },
+    });
+    return room.id;
+  },
+
+  joinToken: (roomId, person, seat) => jwt({ type: 'app', room_id: roomId, user_id: person, role: roleOf(seat) }, seat.kind === 'recorder' ? 13 * 3600 : 3600),
+
+  async changeSeat(roomId, peerId, seat) {
+    await call('POST', `/active-rooms/${roomId}/peers/${encodeURIComponent(peerId)}`, { role: roleOf(seat) });
+  },
+  async removePeer(roomId, peerId, reason) {
+    await call('POST', `/active-rooms/${roomId}/remove-peers`, { peer_id: peerId, reason });
+  },
+  async broadcast(roomId, type, data) {
+    await call('POST', `/active-rooms/${roomId}/send-message`, { type, message: JSON.stringify(data) });
+  },
+  async endRoom(roomId) {
+    // lock: tokens already handed out stop working too
+    await call('POST', `/active-rooms/${roomId}/end-room`, { reason: 'Class has ended', lock: true });
+  },
+  async startRecording(roomId, pageUrl) {
+    return (await call<{ id: string }>('POST', `/recordings/room/${roomId}/start`, { meeting_url: pageUrl, resolution: { width: 1280, height: 720 } })).id;
+  },
+  async stopRecording(roomId) {
+    await call('POST', `/recordings/room/${roomId}/stop`);
+  },
+
+  async recordingState(id): Promise<RecordingState> {
+    const j = await job(id);
+    const f = film(j);
+    if (f) return { status: 'finished', seconds: f.duration, bytes: f.size };
+    return { status: j.status === 'failed' || j.status === 'completed' ? 'failed' : 'busy' };
+  },
+  async recordingUrl(id) {
+    const f = film(await job(id));
+    if (!f) throw new AppError('video_down', `recording ${id} has no finished file`);
+    return (await call<{ url: string }>('GET', `/recording-assets/${f.id}/presigned-url?presign_duration=21600`)).url;
+  },
+
+  readWebhook(headers, body) {
+    // 100ms doesn't sign webhooks. It sends back a secret header we set on the room.
+    const given = Buffer.from(headers.get(WEBHOOK_HEADER) ?? '');
+    const want = Buffer.from(need('HMS_WEBHOOK_SECRET'));
+    if (given.length !== want.length || !crypto.timingSafeEqual(given, want)) throw new AppError('signed_out', 'bad webhook secret');
+    const e = JSON.parse(body) as { id: string; type: string; timestamp: string; data: Record<string, unknown> };
+    const d = e.data ?? {};
+    const s = (k: string) => (d[k] === undefined || d[k] === null || d[k] === '' ? null : String(d[k]));
+    const base = { id: e.id, room: s('room_id') ?? '', at: e.timestamp };
+    const recording = ['recording_id', 'beam_id', 'job_id'].map(s).filter((x): x is string => x !== null);
+    switch (e.type) {
+      case 'peer.join.success':
+        return { ...base, type: 'joined', person: s('user_id') ?? '', peer: s('peer_id') ?? '', joinedAt: s('joined_at') ?? e.timestamp };
+      case 'peer.leave.success':
+        return { ...base, at: s('left_at') ?? e.timestamp, type: 'left', person: s('user_id') ?? '', peer: s('peer_id') ?? '', joinedAt: s('joined_at') ?? e.timestamp };
+      case 'session.close.success':
+        return { ...base, at: s('session_stopped_at') ?? e.timestamp, type: 'closed' };
+      case 'beam.started.success':
+        return { ...base, type: 'rec_started', recording };
+      case 'beam.recording.success':
+        return { ...base, type: 'rec_finished', recording, url: s('recording_presigned_url'), seconds: Math.round(Number(d.duration) || 0), bytes: Number(d.size) || null, began: s('started_at'), stopped: s('stopped_at') };
+      case 'beam.failure':
+        return { ...base, type: 'rec_failed', recording, reason: s('error_message') ?? 'The recorder stopped.' };
+      default:
+        return null;
+    }
+  },
+};

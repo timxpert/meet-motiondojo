@@ -1,0 +1,52 @@
+@import 'tailwindcss';
+
+/* Black and white. Red is the only colour, and only for recording, leaving,
+   deleting and errors. shadcn/ui's names point at the same values, so
+   components added with its command line already match. */
+@theme {
+  --color-ink: #0a0a0a;
+  --color-paper: #ffffff;
+  --color-ground: #ffffff;
+  --color-soft: #f5f5f5;
+  --color-tint: #ebebeb;
+  --color-line: #e2e2e2;
+  --color-muted: #595959;
+  --color-stage: #1f1f1f;
+  --color-stage-line: #3d3d3d;
+  --color-on-dark: #ffffff;
+  --color-on-dark-muted: #b3b3b3;
+  --color-danger: #c81e1e;
+  --color-danger-tint: #fdecec;
+
+  --color-background: var(--color-ground);
+  --color-foreground: var(--color-ink);
+  --color-primary: var(--color-ink);
+  --color-primary-foreground: var(--color-paper);
+  --color-border: var(--color-line);
+  --color-ring: var(--color-ink);
+
+  --font-sans: 'Sora', system-ui, sans-serif;
+  --font-display: 'Clash Display', 'Sora', system-ui, sans-serif;
+  --radius-control: 12px;
+  --radius-panel: 20px;
+}
+
+@layer base {
+  * { border-color: var(--color-line); }
+  html { -webkit-text-size-adjust: 100%; }
+  body { background: var(--color-ground); color: var(--color-ink); font-family: var(--font-sans); font-size: 15px; line-height: 1.55; -webkit-font-smoothing: antialiased; }
+  h1, h2, h3 { font-family: var(--font-display); font-weight: 600; line-height: 1.15; text-wrap: balance; }
+  h1 { font-size: clamp(1.75rem, 4vw, 2.5rem); }
+  h2 { font-size: 1.3rem; }
+  h3 { font-size: 1.05rem; }
+  button, [role='button'], summary { cursor: pointer; }
+  button:disabled { cursor: not-allowed; }
+  :focus-visible { outline: 2.5px solid var(--color-ink); outline-offset: 2px; }
+  .on-dark :focus-visible { outline-color: var(--color-paper); }
+  dialog { margin: auto; }
+  dialog::backdrop { background: rgb(0 0 0 / 0.6); }
+  table { font-variant-numeric: tabular-nums; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}

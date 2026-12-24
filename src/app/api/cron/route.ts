@@ -1,0 +1,26 @@
+import crypto from 'node:crypto';
+import { AppError } from '@/server/errors';
+import { fail } from '@/server/api';
+import { closeRoom } from '@/server/classroom';
+import { deliver } from '@/server/deliver';
+import { rpc } from '@/server/deps';
+import { need } from '@/server/env';
+import { checkStuck, finishRecordings } from '@/server/recordings';
+
+export const maxDuration = 300;
+
+/** Called every few minutes (see supabase/cron.sql): reminders, forgotten classes, unfinished copies, unsent alerts */
+export async function GET(req: Request) {
+  try {
+    const given = Buffer.from(req.headers.get('authorization') ?? '');
+    const want = Buffer.from(`Bearer ${need('CRON_SECRET')}`);
+    if (given.length !== want.length || !crypto.timingSafeEqual(given, want)) throw new AppError('signed_out');
+    const t = await rpc<{ closeRooms: (string | null)[]; stuckRecordings: { id: string; provider: string | null }[] }>('meet_tick');
+    for (const r of t.closeRooms) if (r) await closeRoom(r);
+    await checkStuck(t.stuckRecordings);
+    const [sent, left] = await Promise.all([deliver(60_000), finishRecordings(240_000)]);
+    return Response.json({ closed: t.closeRooms.length, sent, copiesLeft: left });
+  } catch (e) {
+    return fail(e);
+  }
+}

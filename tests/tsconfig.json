@@ -1,0 +1,13 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    "paths": {
+      "@/*": ["../src/*"],
+      "next/headers": ["./next/headers.ts"],
+      "next/server": ["./next/server.ts"],
+      "next/navigation": ["./next/navigation.ts"]
+    }
+  },
+  "include": ["./**/*.ts", "./**/*.tsx"]
+}

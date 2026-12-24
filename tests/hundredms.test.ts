@@ -1,0 +1,78 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { serve } from './fakes';
+
+/* The 100ms adapter against the requests, answers and webhook bodies in
+   100ms's own documentation (github.com/100mslive/100ms-docs, December 2026). */
+const seen: { method: string; path: string; auth: string; body: any }[] = []; // eslint-disable-line
+const answers: Record<string, unknown> = {
+  'POST /rooms': { id: '631b2654f771854d9bf633df', enabled: true },
+  'POST /recordings/room/R/start': { id: '642531cf94091a5af841456d', status: 'starting' },
+  'POST /recordings/room/R/stop': { limit: 1, data: [] },
+  'GET /recordings/J': { id: 'J', status: 'completed', recording_assets: [{ id: 'CHAT', type: 'chat', status: 'completed', duration: 0, size: 74 }, { id: 'FILM', type: 'room-composite', status: 'completed', duration: 55, size: 26361961 }] },
+  'GET /recordings/EMPTY': { id: 'EMPTY', status: 'completed', recording_assets: null },
+  'GET /recording-assets/FILM/presigned-url?presign_duration=21600': { id: 'FILM', path: '', url: 'https://files/film.mp4', expiry: 21600 },
+};
+process.env.HMS_API_URL = await serve((req, body, res) => {
+  seen.push({ method: req.method!, path: req.url!, auth: req.headers.authorization ?? '', body: body.length ? JSON.parse(body.toString()) : null });
+  const a = answers[`${req.method} ${req.url}`] ?? (req.url!.startsWith('/active-rooms') ? { message: 'ok' } : null);
+  res.writeHead(a ? 200 : 404).end(JSON.stringify(a ?? { code: 404, message: 'not found' }));
+});
+Object.assign(process.env, { HMS_ACCESS_KEY: 'key', HMS_APP_SECRET: 'secret', HMS_TEMPLATE_ID: 'tpl', HMS_WEBHOOK_SECRET: 'hook-secret', APP_URL: 'https://meet.test' });
+const { hundredms: v, template, WEBHOOK_HEADER } = await import('../src/server/adapters/hundredms');
+const claims = (t: string) => JSON.parse(Buffer.from(t.split('.')[1], 'base64url').toString());
+
+test('rooms are made with our template and a webhook that carries the secret', async () => {
+  assert.equal(await v.createRoom('abc', 'Keyframes'), '631b2654f771854d9bf633df');
+  const r = seen.at(-1)!;
+  assert.deepEqual([r.body.name, r.body.template_id, r.body.webhook], ['meet-abc', 'tpl', { url: 'https://meet.test/api/webhooks/100ms', headers: { [WEBHOOK_HEADER]: 'hook-secret' } }]);
+  assert.equal(claims(r.auth.replace('Bearer ', '')).type, 'management');
+});
+
+test('join tokens carry the role the server chose', () => {
+  const c = claims(v.joinToken('R', 'person', { kind: 'member', media: { mic: true, cam: false, screen: false } }));
+  assert.deepEqual([c.type, c.version, c.access_key, c.room_id, c.user_id, c.role], ['app', 2, 'key', 'R', 'person', 'student-mic']);
+  assert.ok(c.exp - c.iat <= 3600);
+});
+
+test('the template: every role we hand out exists, and only the host can mute or change roles', () => {
+  const t = template('x').roles as unknown as Record<string, { publishParams: { allowed: string[] }; permissions: Record<string, boolean>; subscribeParams: { subscribeToRoles: string[] } }>;
+  for (const mic of [true, false]) for (const cam of [true, false]) for (const screen of [true, false]) {
+    const role = t[v.roleOf({ kind: 'member', media: { mic, cam, screen } })];
+    assert.deepEqual(role.publishParams.allowed, [mic && 'audio', cam && 'video', screen && 'screen'].filter(Boolean));
+    assert.ok(Object.values(role.permissions).every((p) => p === false));
+  }
+  assert.deepEqual(t.recorder.publishParams.allowed, []);
+  assert.ok(t.recorder.subscribeParams.subscribeToRoles.includes('host') && !t.host.subscribeParams.subscribeToRoles.includes('recorder'));
+  assert.deepEqual([t.host.permissions.mute, t.host.permissions.changeRole, t.host.permissions.endRoom], [true, true, false]);
+});
+
+test('ending a room locks it; recording uses our page', async () => {
+  await v.endRoom('R');
+  assert.deepEqual([seen.at(-1)!.path, seen.at(-1)!.body.lock], ['/active-rooms/R/end-room', true]);
+  assert.equal(await v.startRecording('R', 'https://meet.test/recorder/1?key=k'), '642531cf94091a5af841456d');
+  assert.equal(seen.at(-1)!.body.meeting_url, 'https://meet.test/recorder/1?key=k');
+});
+
+test('a finished recording is the video file, not the chat log', async () => {
+  assert.deepEqual(await v.recordingState('J'), { status: 'finished', seconds: 55, bytes: 26361961 });
+  assert.equal(await v.recordingUrl('J'), 'https://files/film.mp4');
+  assert.deepEqual(await v.recordingState('EMPTY'), { status: 'failed' });
+});
+
+const hook = (type: string, data: object, secret = 'hook-secret') =>
+  v.readWebhook(new Headers({ [WEBHOOK_HEADER]: secret }), JSON.stringify({ version: '2.0', id: 'E', account_id: 'a', timestamp: '2021-11-30T12:59:57Z', type, data }));
+
+test('webhooks without the secret are refused', () => {
+  assert.throws(() => hook('peer.join.success', {}, 'wrong'), { code: 'signed_out' });
+  assert.throws(() => v.readWebhook(new Headers(), '{}'), { code: 'signed_out' });
+});
+
+test('webhooks are read as documented', () => {
+  assert.deepEqual(hook('peer.leave.success', { duration: 40, joined_at: '2021-11-30T12:58:49.97291247Z', left_at: '2021-11-30T12:58:58.500451704Z', peer_id: 'P', role: 'student-mic', room_id: 'R', user_id: 'U' }),
+    { id: 'E', room: 'R', at: '2021-11-30T12:58:58.500451704Z', type: 'left', person: 'U', peer: 'P', joinedAt: '2021-11-30T12:58:49.97291247Z' });
+  assert.deepEqual(hook('beam.recording.success', { beam_id: 'B', duration: 79, recording_id: 'J', recording_path: 's3://b/a.mp4', recording_presigned_url: 'https://f', room_id: 'R', started_at: 's', stopped_at: 't', size: 10024 }),
+    { id: 'E', room: 'R', at: '2021-11-30T12:59:57Z', type: 'rec_finished', recording: ['J', 'B'], url: 'https://f', seconds: 79, bytes: 10024, began: 's', stopped: 't' });
+  assert.equal((hook('beam.failure', { beam_id: 'B', job_id: 'X', error_message: 'Failed to upload recordings.', room_id: 'R' }) as { reason: string }).reason, 'Failed to upload recordings.');
+  assert.equal(hook('hls.started.success', { room_id: 'R' }), null);
+});

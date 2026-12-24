@@ -1,0 +1,287 @@
+'use client';
+import { Circle, Hand, LayoutGrid, MessageSquare, Mic, MicOff, MonitorUp, MonitorX, PhoneOff, SwitchCamera, SquareUser, Users, Video, VideoOff, Volume2, WifiOff, X } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { Button } from '@/components/ui/button';
+import { Dialog } from '@/components/ui/dialog';
+import { cn } from '@/lib/cn';
+import { api, RequestError } from '@/lib/request';
+import type { ChatRow, Entry, Media } from '@/lib/types';
+import { createRoom, type LiveRoom, type Peer, type RoomState } from '@/video';
+import { Chat } from './chat';
+import { Lobby, type Wants } from './lobby';
+import { People, type HostTools, type Waiting } from './people';
+import { Stage } from './stage';
+
+const nothing: RoomState = { status: 'idle', peers: [], can: { mic: false, cam: false, screen: false }, recording: false, soundBlocked: false };
+const canShare = () => typeof navigator !== 'undefined' && typeof navigator.mediaDevices?.getDisplayMedia === 'function';
+
+function Control({ on = true, label, icon, onClick, tone, disabled, badge, text }: { on?: boolean; label: string; icon: ReactNode; onClick: () => void; tone?: 'off' | 'active' | 'danger'; disabled?: boolean; badge?: number; text?: string }) {
+  return (
+    <button type="button" aria-label={label} title={label} aria-pressed={tone === 'danger' ? undefined : on} disabled={disabled} onClick={onClick}
+      className={cn('relative inline-flex h-12 min-w-12 items-center justify-center gap-2 rounded-control px-3 font-semibold transition-colors disabled:opacity-40 [&_svg]:size-5.5', tone === 'danger' ? 'bg-danger text-white hover:bg-[#a31616]' : tone === 'active' ? 'bg-white text-ink' : tone === 'off' ? 'bg-stage text-on-dark-muted hover:bg-stage-line' : 'bg-stage text-on-dark hover:bg-stage-line')}>
+      {icon}{text && <span className="hidden sm:inline">{text}</span>}
+      {!!badge && <span className="absolute -top-1.5 -right-1.5 min-w-5 rounded-full bg-white px-1.5 text-center text-xs leading-5 text-ink">{badge > 99 ? '99+' : badge}</span>}
+    </button>
+  );
+}
+
+export function Classroom({ slug, initial, guestsAllowed }: { slug: string; initial: Entry; guestsAllowed: boolean }) {
+  const [room, setRoom] = useState<LiveRoom | null>(null);
+  useEffect(() => setRoom(createRoom()), []);
+  const live = useSyncExternalStore(useCallback((f) => room?.subscribe(f) ?? (() => {}), [room]), () => room?.get() ?? nothing, () => nothing);
+
+  const [entry, setEntry] = useState(initial);
+  const [ready, setReady] = useState<Wants | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [left, setLeft] = useState(false);
+  const [notice, setNotice] = useState('');
+  const [banner, setBanner] = useState('');
+  const [panel, setPanel] = useState<'chat' | 'people' | null>(null);
+  const [layout, setLayout] = useState<'speaker' | 'grid'>('speaker');
+  const [rows, setRows] = useState<ChatRow[]>([]);
+  const [unread, setUnread] = useState(0);
+  const [chatOpen, setChatOpen] = useState(initial.chatOpen);
+  const [media, setMedia] = useState<Media>(initial.classMedia);
+  const [guests, setGuests] = useState(guestsAllowed);
+  const [desk, setDesk] = useState<{ waiting: Waiting[]; recording: { status: string } | null }>({ waiting: [], recording: null });
+  const [asking, setAsking] = useState(false);
+  const [shareHelp, setShareHelp] = useState(false);
+  const screenRef = useRef<HTMLVideoElement>(null);
+  const joining = useRef(false);
+  const panelNow = useRef(panel);
+  panelNow.current = panel;
+
+  const host = entry.kind === 'host';
+  const id = entry.class.id;
+  const here = live.status === 'in' || live.status === 'reconnecting';
+  const me = live.peers.find((p) => p.me);
+
+  const say = useCallback((e: unknown) => setNotice(e instanceof RequestError ? e.message : 'That didn’t work. Try again.'), []);
+  const run = useCallback((job: Promise<unknown>) => void job.catch(say), [say]);
+  const tell = useCallback(<T,>(body: object) => api<T>(`classes/${id}`, 'POST', body), [id]);
+  const loadChat = useCallback(() => api<ChatRow[]>(`classes/${id}/chat`).then(setRows, () => {}), [id]);
+
+  useEffect(() => {
+    if (!notice) return;
+    const t = setTimeout(() => setNotice(''), 6000);
+    return () => clearTimeout(t);
+  }, [notice]);
+
+  useEffect(() => {
+    if (!room) return;
+    let again: ReturnType<typeof setTimeout> | undefined;
+    room.onProblem(setNotice);
+    room.onMessage((m) => {
+      if (m.type === 'chat-open' && m.trusted) setChatOpen((m.data as { open: boolean }).open);
+      if (m.type !== 'chat') return;
+      // Only the server's messages are shown as they are. Anything else is just a hint to look at the saved chat.
+      if (!m.trusted) {
+        clearTimeout(again);
+        again = setTimeout(loadChat, 2000);
+        return;
+      }
+      const row = m.data as ChatRow;
+      setRows((r) => (r.some((x) => x.id === row.id) ? r : [...r, row].slice(-300)));
+      if (panelNow.current !== 'chat') setUnread((n) => n + 1);
+      if (row.kind === 'announcement') setBanner(row.body);
+    });
+    return () => clearTimeout(again);
+  }, [room, loadChat]);
+
+  const join = useCallback(async (wants: Wants) => {
+    if (!room || joining.current) return;
+    joining.current = true;
+    setBusy(true);
+    try {
+      const e = await api<Entry>(`classes/${slug}/enter`, 'POST', {});
+      setEntry(e);
+      if (!e.token) return;
+      await room.join({ token: e.token, name: e.name, mic: wants.mic && e.media.mic, cam: wants.cam && e.media.cam });
+      setChatOpen(e.chatOpen);
+      setMedia(e.classMedia);
+      void loadChat();
+      if (e.kind === 'host') void tell({ type: 'arrived' }).catch(() => {});
+    } catch (e) {
+      setNotice(e instanceof RequestError ? e.message : 'We couldn’t connect to the class. Trying again.');
+    } finally {
+      joining.current = false;
+      setBusy(false);
+    }
+  }, [room, slug, loadChat, tell]);
+
+  // Waiting: ask again every few seconds, spread out so 100 people don't all ask at once
+  useEffect(() => {
+    if (here || left || ['over', 'removed', 'rejected'].includes(entry.state) || (entry.state === 'in' && !ready)) return;
+    const t = setTimeout(async () => {
+      if (ready && live.status !== 'connecting') return join(ready);
+      try {
+        setEntry(await api<Entry>(`classes/${slug}/enter`, 'POST', {}));
+      } catch {
+        setEntry((e) => ({ ...e })); // offline: keep asking
+      }
+    }, 4000 + Math.random() * 2500);
+    return () => clearTimeout(t);
+  }, [entry, ready, here, left, live.status, slug, join]);
+
+  // The room ended, or the connection was lost for good
+  const tries = useRef(0);
+  const [attempt, setAttempt] = useState(0); // goes up when a try fails, so the next one is planned
+  useEffect(() => {
+    if (live.status === 'in') tries.current = 0;
+    if (live.status === 'ended') setEntry((e) => ({ ...e, state: 'over', class: { ...e.class, status: 'ended' } }));
+    if (live.status === 'removed') setEntry((e) => ({ ...e, state: 'removed' }));
+    if (live.status === 'lost' && !left) {
+      const t = setTimeout(() => join({ mic: false, cam: false }).finally(() => setAttempt((n) => n + 1)), Math.min(1000 * 2 ** tries.current++, 15_000));
+      return () => clearTimeout(t);
+    }
+  }, [live.status, left, join, attempt]);
+
+  useEffect(() => {
+    if (!host || !here) return;
+    const look = () => api<typeof desk>(`classes/${id}/desk`).then(setDesk, () => {});
+    void look();
+    const t = setInterval(look, 5000);
+    return () => clearInterval(t);
+  }, [host, here, id]);
+
+  // While a screen is shared, the instructor's browser saves a still of it for the recording's thumbnail
+  const sharing = live.peers.some((p) => p.screen);
+  useEffect(() => {
+    if (!host || !sharing) return;
+    const shoot = () => {
+      const v = screenRef.current;
+      if (!v?.videoWidth) return;
+      const c = document.createElement('canvas');
+      c.width = 640;
+      c.height = Math.round((640 * v.videoHeight) / v.videoWidth);
+      c.getContext('2d')?.drawImage(v, 0, 0, c.width, c.height);
+      c.toBlob((b) => b && void api(`classes/${id}/frame`, 'POST', b).catch(() => {}), 'image/jpeg', 0.75);
+    };
+    const first = setTimeout(shoot, 15_000);
+    const t = setInterval(shoot, 180_000);
+    return () => {
+      clearTimeout(first);
+      clearInterval(t);
+    };
+  }, [host, sharing, id]);
+
+  const open = (p: 'chat' | 'people') => {
+    setPanel(panel === p ? null : p);
+    if (p === 'chat') setUnread(0);
+  };
+  const leave = async () => {
+    setLeft(true);
+    setAsking(false);
+    await room?.leave().catch(() => {});
+  };
+
+  if (left)
+    return (
+      <Frame notice={notice}>
+        <div className="text-center"><h1 className="mb-3">You left the class</h1><p className="mb-6 text-on-dark-muted">{entry.class.title}</p>
+          <div className="flex flex-wrap justify-center gap-2.5"><Button variant="light" onClick={() => { setLeft(false); setReady({ mic: false, cam: false }); void join({ mic: false, cam: false }); }}>Join again</Button>
+            {entry.kind !== 'guest' && <Button variant="dark" onClick={() => (location.href = `/classes/${slug}`)}>Class page</Button>}</div></div>
+      </Frame>
+    );
+
+  if (!here && (live.status !== 'lost' || entry.state !== 'in'))
+    return (
+      <Frame notice={notice}>
+        <Lobby entry={entry} ready={Boolean(ready)} busy={busy || live.status === 'connecting'} recording={entry.class.recordingEnabled}
+          onReady={(w) => { setReady(w); void join(w); }}
+          onStart={async (w) => {
+            setBusy(true);
+            try {
+              await tell({ type: 'start' });
+              setReady(w);
+              await join(w);
+            } catch (e) {
+              say(e);
+            } finally {
+              setBusy(false);
+            }
+          }} />
+      </Frame>
+    );
+
+  const allow = async (m: Partial<Media>, p?: Peer) => {
+    const r = await tell<{ media: Media; moves?: { from: string[]; to: string }[] }>({ type: 'allow', media: m, ...(p && { participant: p.person, peers: [p.id] }) });
+    if (p) return;
+    setMedia(r.media);
+    await room!.regroup(r.moves ?? []);
+  };
+  const status = desk.recording?.status;
+  const tools: HostTools | null = host ? {
+    waiting: desk.waiting, media, chatOpen, guests,
+    recording: live.recording || status === 'recording' ? 'on' : status === 'requested' ? 'starting' : status === 'failed' ? 'failed' : 'off',
+    decide: (pid, decision) => { setDesk((d) => ({ ...d, waiting: pid ? d.waiting.filter((w) => w.id !== pid) : [] })); run(tell({ type: 'decide', participant: pid, decision })); },
+    remove: (p) => run(tell({ type: 'decide', participant: p.person, peers: [p.id], decision: 'removed' })),
+    mute: (p) => run(room!.mute(p.id)),
+    muteAll: () => run(room!.muteEveryone()),
+    lower: (p) => run(room!.lowerHand(p.id)),
+    allowAll: (m) => run(allow(m)),
+    allowOne: (p, m) => run(allow(m, p)),
+    setChat: (on) => { setChatOpen(on); run(tell({ type: 'chat', open: on })); },
+    setGuests: (on) => { setGuests(on); run(tell({ type: 'guests', allowed: on })); },
+    record: (on) => run(tell({ type: on ? 'record' : 'stop-recording' })),
+    invite: () => api<{ link: string }>(`classes/${id}/invites`, 'POST', { hours: 6, maxUses: 1 }).then((r) => r.link, (e) => { say(e); throw e; }),
+  } : null;
+  const hands = live.peers.filter((p) => p.hand && !p.me).length;
+
+  return (
+    <div className="on-dark fixed inset-0 flex flex-col bg-ink text-on-dark">
+      <header className="flex h-14 shrink-0 items-center gap-3 px-4">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/icon-192.png" alt="" className="size-8 rounded-lg" />
+        <h1 className="min-w-0 flex-1 truncate text-lg">{entry.class.title}</h1>
+        {(live.recording || tools?.recording === 'on') && <span role="status" className="flex items-center gap-1.5 text-sm font-semibold"><Circle className="size-3 fill-[#ff3b30] text-[#ff3b30]" aria-hidden />Recording</span>}
+      </header>
+      {(live.status === 'reconnecting' || live.status === 'lost') && <p role="status" className="flex items-center justify-center gap-2 bg-white px-4 py-2 font-semibold text-ink"><WifiOff className="size-4.5" />Your connection dropped. Reconnecting…</p>}
+      {live.soundBlocked && <button type="button" onClick={() => run(room!.playSound())} className="flex items-center justify-center gap-2 bg-white px-4 py-2.5 font-semibold text-ink"><Volume2 className="size-4.5" />Tap to hear the class</button>}
+      {banner && <div role="status" className="flex items-start gap-3 bg-white px-4 py-2.5 text-ink"><p className="flex-1 break-words"><span className="font-semibold">Announcement: </span>{banner}</p><button type="button" onClick={() => setBanner('')} aria-label="Dismiss"><X className="size-5" /></button></div>}
+
+      <div className="relative flex min-h-0 flex-1">
+        <main className="flex min-w-0 flex-1 flex-col"><Stage room={room!} peers={live.peers} layout={layout} screenRef={screenRef} /></main>
+        {panel && (
+          <aside className="absolute inset-0 z-10 flex flex-col bg-stage md:static md:m-2.5 md:ml-0 md:w-88 md:rounded-[14px]" aria-label={panel === 'chat' ? 'Chat' : 'People'}>
+            <div className="flex items-center justify-between border-b border-stage-line py-2 pr-2 pl-4"><h2>{panel === 'chat' ? 'Chat' : 'People'}</h2><Button variant="panel" size="icon" onClick={() => setPanel(null)} aria-label="Close panel"><X /></Button></div>
+            {panel === 'chat' ? <Chat rows={rows} me={entry.participant} host={host} open={chatOpen} onSay={(body, kind) => api(`classes/${id}/chat`, 'POST', { body, kind }).then(() => {}, (e) => { say(e); throw e; })} /> : <People peers={live.peers} tools={tools} />}
+          </aside>
+        )}
+      </div>
+
+      {notice && <p role="alert" className="absolute inset-x-4 bottom-24 z-20 mx-auto max-w-md rounded-control bg-paper px-4 py-3 text-center font-medium text-ink">{notice}</p>}
+
+      <nav aria-label="Class controls" className="flex shrink-0 flex-wrap items-center justify-center gap-2 px-3 pt-2 pb-[max(12px,env(safe-area-inset-bottom))]">
+        <Control on={me?.mic} tone={me?.mic ? 'active' : 'off'} disabled={!live.can.mic} label={!live.can.mic ? 'The instructor has turned microphones off' : me?.mic ? 'Mute' : 'Unmute'} icon={me?.mic ? <Mic /> : <MicOff />} onClick={() => run(room!.setMic(!me?.mic))} />
+        <Control on={!!me?.cam} tone={me?.cam ? 'active' : 'off'} disabled={!live.can.cam} label={!live.can.cam ? 'The instructor has turned cameras off' : me?.cam ? 'Turn camera off' : 'Turn camera on'} icon={me?.cam ? <Video /> : <VideoOff />} onClick={() => run(room!.setCam(!me?.cam))} />
+        {me?.cam && !canShare() && <Control label="Switch camera" icon={<SwitchCamera />} onClick={() => run(room!.flipCamera())} />}
+        {live.can.screen && <Control on={!!me?.screen} tone={me?.screen ? 'active' : undefined} label={me?.screen ? 'Stop sharing' : 'Share screen'} text={me?.screen ? 'Stop sharing' : 'Share screen'} icon={me?.screen ? <MonitorX /> : <MonitorUp />}
+          onClick={() => (canShare() ? run(room!.setScreen(!me?.screen)) : setShareHelp(true))} />}
+        {!host && <Control on={!!me?.hand} tone={me?.hand ? 'active' : undefined} label={me?.hand ? 'Lower hand' : 'Raise hand'} icon={<Hand />} onClick={() => run(room!.raiseHand(!me?.hand))} />}
+        <Control on={panel === 'chat'} label="Chat" badge={unread} icon={<MessageSquare />} onClick={() => open('chat')} />
+        <Control on={panel === 'people'} label={desk.waiting.length ? `People, ${desk.waiting.length} waiting` : 'People'} badge={host ? desk.waiting.length + hands : undefined} icon={<Users />} onClick={() => open('people')} />
+        <span className="hidden sm:block"><Control on={layout === 'grid'} label={layout === 'grid' ? 'Focus on the speaker' : 'Show everyone in a grid'} icon={layout === 'grid' ? <SquareUser /> : <LayoutGrid />} onClick={() => setLayout(layout === 'grid' ? 'speaker' : 'grid')} /></span>
+        <Control tone="danger" label="Leave" text="Leave" icon={<PhoneOff />} onClick={() => (host ? setAsking(true) : void leave())} />
+      </nav>
+
+      <Dialog open={asking} onClose={() => setAsking(false)} title="Leave the class?">
+        <p className="mb-6 text-muted">Ending it closes the room for everyone and saves the recording. If you only leave, students stay and you can come back.</p>
+        <div className="flex flex-col gap-2.5 sm:flex-row sm:justify-end">
+          <Button variant="outline" onClick={leave}>Only leave</Button>
+          <Button variant="danger" onClick={() => { setAsking(false); run(tell({ type: 'end' }).then(() => setEntry((e) => ({ ...e, state: 'over', class: { ...e.class, status: 'ended' } }))).then(() => room!.leave())); }}>End class for everyone</Button>
+        </div>
+      </Dialog>
+      <Dialog open={shareHelp} onClose={() => setShareHelp(false)} title="Phones can’t share a screen here">
+        <p className="mb-3">Android and iPhone browsers don’t let websites share the screen.</p>
+        <p>Mirror your phone to a computer, join the class there and share that window. On Windows, use Phone Link or scrcpy. On a Mac, use iPhone Mirroring or QuickTime.</p>
+      </Dialog>
+    </div>
+  );
+}
+
+const Frame = ({ children, notice }: { children: ReactNode; notice: string }) => (
+  <main className="on-dark grid min-h-dvh place-items-center bg-ink px-5 py-10 text-on-dark">
+    <div className="w-full">{notice && <p role="alert" className="mx-auto mb-6 max-w-md rounded-control bg-paper px-4 py-3 text-center font-medium text-ink">{notice}</p>}{children}</div>
+  </main>
+);
