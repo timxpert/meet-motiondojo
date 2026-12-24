@@ -8,7 +8,7 @@ Meet is its own Next.js app on the **same Supabase project as Motion Dojo Connec
 
 You need: the Connect Supabase project, Cloudflare R2, a [100ms](https://dashboard.100ms.live) account, and Vercel.
 
-1. **Database.** In Supabase, open SQL Editor, paste all of `supabase/meet.sql` and run it. It's safe to run again. Connect's own files (`schema`, `learn`, `phases`, `team`, `admin`, `push`) must have been run first.
+1. **Database.** In Supabase, open SQL Editor, and run the files in `supabase/parts` one at a time, in order. Each one ends with "Part … is done". They're `meet.sql` cut into short pieces, because the editor can break a long paste. They're safe to run again. After changing `meet.sql`, run `npm run sql:parts`. Connect's own files (`schema`, `learn`, `phases`, `team`, `admin`, `push`) must have been run first.
 2. **R2.** Make a **private** bucket called `md-meet`. If Connect's R2 key only covers its own buckets, let it use this one too. No CORS rules are needed.
 3. **Environment.** Copy `.env.example` to `.env.local` and fill it in.
 4. **100ms.** Run `npm install`, then `npm run setup:100ms`. Put the `HMS_TEMPLATE_ID` it prints in `.env.local`. You don't set up webhooks: Meet gives each room its own.
