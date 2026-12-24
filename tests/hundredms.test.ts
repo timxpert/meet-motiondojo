@@ -157,6 +157,20 @@ test('ending a room locks it; recording uses our page', async () => {
   assert.deepEqual(seen.at(-1)!.body.resolution, { width: 1080, height: 1920 }); // the tallest 100ms takes
 });
 
+test('stopping a recording that has already stopped is not a problem; a real failure still is', async () => {
+  const good = process.env.HMS_API_URL;
+  const answer = async (status: number, message: string) => {
+    process.env.HMS_API_URL = await serve((_q, _b, res) => void res.writeHead(status).end(JSON.stringify({ code: status, message })));
+  };
+  await answer(404, 'beam not found'); // what 100ms says to a second tap on Stop
+  await v.stopRecording('R');
+  await answer(404, 'room not found');
+  await assert.rejects(v.stopRecording('R'), { code: 'video_down' });
+  await answer(500, 'oops');
+  await assert.rejects(v.stopRecording('R'), { code: 'video_down' });
+  process.env.HMS_API_URL = good;
+});
+
 test('a finished recording is the video file, not the chat log', async () => {
   assert.deepEqual(await v.recordingState('J'), { status: 'finished', seconds: 55, bytes: 26361961 });
   assert.equal(await v.recordingUrl('J'), 'https://files/film.mp4');

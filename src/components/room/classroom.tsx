@@ -50,6 +50,7 @@ export function Classroom({ slug, initial, guestsAllowed, startNow }: { slug: st
   const [chatOpen, setChatOpen] = useState(initial.chatOpen);
   const [media, setMedia] = useState<Media>(initial.classMedia);
   const [guests, setGuests] = useState(guestsAllowed);
+  const [stopping, setStopping] = useState(false);
   const [desk, setDesk] = useState<{ waiting: Waiting[]; recording: { status: string } | null }>({ waiting: [], recording: null });
   const [since, setSince] = useState<number | null>(null);
   const spent = useRef(initial.spentS); // seconds, brought up to date when they leave
@@ -247,6 +248,14 @@ export function Classroom({ slug, initial, guestsAllowed, startNow }: { slug: st
     return () => clearInterval(t);
   }, [host, here, look]);
 
+  const running = live.recording || desk.recording?.status === 'recording';
+  // The recorder takes up to 10 seconds to finish. If no news comes, the button works again.
+  useEffect(() => {
+    if (!stopping) return;
+    if (!running) return setStopping(false);
+    const t = setTimeout(() => setStopping(false), 30_000);
+    return () => clearTimeout(t);
+  }, [stopping, running]);
   // While a screen is shared, the instructor's browser saves a still of it for the recording's thumbnail
   const sharing = live.peers.some((p) => p.screen);
   useEffect(() => {
@@ -297,8 +306,11 @@ export function Classroom({ slug, initial, guestsAllowed, startNow }: { slug: st
     setMedia(r.media);
     await room!.regroup(r.moves ?? []);
   };
-  const status = desk.recording?.status;
-  const recording = live.recording || status === 'recording' ? 'on' : status === 'requested' ? 'starting' : 'off';
+  const recording = running ? (stopping ? 'stopping' : 'on') : desk.recording?.status === 'requested' ? 'starting' : 'off';
+  const stopRecording = () => {
+    setStopping(true);
+    run(tell({ type: 'stop-recording' }).then(look, (e) => { setStopping(false); throw e; }));
+  };
   const tools: HostTools | null = host ? {
     waiting: desk.waiting, media, chatOpen, guests,
     decide: (pid, decision) => { setDesk((d) => ({ ...d, waiting: pid ? d.waiting.filter((w) => w.id !== pid) : [] })); run(tell({ type: 'decide', participant: pid, decision })); },
@@ -320,10 +332,10 @@ export function Classroom({ slug, initial, guestsAllowed, startNow }: { slug: st
         <img src="/icon-192.png" alt="" className="hidden size-8 rounded-lg sm:block" />
         <div className="min-w-0 flex-1 leading-tight"><h1 className="text-base sm:text-lg">{host ? <button type="button" onClick={() => setRenaming(true)} title="Change topic" className="flex max-w-full items-center gap-1.5 py-0.5"><span className="truncate">{entry.class.title}</span><Pencil className="size-3.5 shrink-0" aria-label="Change topic" /></button> : <span className="block truncate">{entry.class.title}</span>}</h1>{since !== null && <Timer since={since} />}</div>
         {entry.canRecord ? (
-          <Button variant="dark" size="sm" disabled={recording === 'starting'} onClick={() => (recording === 'on' ? run(tell({ type: 'stop-recording' }).then(look)) : setShaping(true))} aria-label={recording === 'on' ? 'Stop recording' : 'Start recording'}>
-            <Circle className={cn('size-3', recording === 'on' ? 'fill-[#ff3b30] text-[#ff3b30]' : 'fill-current')} />{recording === 'on' ? 'Stop' : recording === 'starting' ? 'Starting…' : 'Record'}
+          <Button variant="dark" size="sm" disabled={recording === 'starting' || recording === 'stopping'} onClick={() => (recording === 'on' ? stopRecording() : setShaping(true))} aria-label={recording === 'on' ? 'Stop recording' : recording === 'stopping' ? 'Stopping the recording' : 'Start recording'}>
+            <Circle className={cn('size-3', recording === 'on' ? 'fill-[#ff3b30] text-[#ff3b30]' : 'fill-current')} />{recording === 'on' ? 'Stop' : recording === 'starting' ? 'Starting…' : recording === 'stopping' ? 'Stopping…' : 'Record'}
           </Button>
-        ) : recording === 'on' && <span role="status" className="flex items-center gap-1.5 text-sm font-semibold"><Circle className="size-3 fill-[#ff3b30] text-[#ff3b30]" aria-hidden />Recording</span>}
+        ) : running && <span role="status" className="flex items-center gap-1.5 text-sm font-semibold"><Circle className="size-3 fill-[#ff3b30] text-[#ff3b30]" aria-hidden />Recording</span>}
         {host && <Button variant="light" size="sm" onClick={() => run(share())}><UserPlus />Invite</Button>}
       </header>
       {(live.status === 'reconnecting' || live.status === 'lost') && <p role="status" className="flex items-center justify-center gap-2 bg-white px-4 py-2 font-semibold text-ink"><WifiOff className="size-4.5" />Reconnecting…</p>}

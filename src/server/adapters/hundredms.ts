@@ -176,7 +176,9 @@ export const hundredms = (notes: Notes): VideoProvider => ({
     return (await call<{ id: string }>('POST', `/recordings/room/${roomId}/start`, { meeting_url: pageUrl, resolution })).id;
   },
   async stopRecording(roomId) {
-    await call('POST', `/recordings/room/${roomId}/stop`);
+    await call('POST', `/recordings/room/${roomId}/stop`).catch((e: AppError) => {
+      if (!/ 404: .*beam not found/.test(e.detail ?? '')) throw e; // already stopped, which is what was asked for
+    });
   },
 
   async recordingState(id): Promise<RecordingState> {
