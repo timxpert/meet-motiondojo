@@ -40,7 +40,7 @@ export async function command(actor: string, id: string, b: Raw): Promise<unknow
   const { video } = deps;
   const room = async () => (await rpc<string | null>('meet_room', { actor, cid: id })) ?? '';
   const peers = () => list(b.peers, 10, (v) => str(v, 80, 1));
-  switch (oneOf(b.type, 'start', 'end', 'cancel', 'record', 'stop-recording', 'allow', 'decide', 'chat', 'guests')) {
+  switch (oneOf(b.type, 'start', 'end', 'cancel', 'record', 'stop-recording', 'allow', 'decide', 'chat', 'guests', 'rename')) {
     case 'start':
       return start(actor, id);
     case 'end': {
@@ -91,6 +91,13 @@ export async function command(actor: string, id: string, b: Raw): Promise<unknow
       const open = bool(b.open);
       await rpc('meet_chat_open', { actor, cid: id, open_: open });
       return video.broadcast(await room(), 'chat-open', { open });
+    }
+    case 'rename': {
+      const title = str(b.title, 120, 3);
+      const roomId = await rpc<string | null>('meet_class_rename', { actor, cid: id, title });
+      // Saved either way; anyone the message misses sees it when they next join
+      if (roomId) await video.broadcast(roomId, 'title', { title }).catch((e) => console.error('[meet] new topic:', (e as AppError).detail));
+      return;
     }
     case 'guests':
       return rpc('meet_guests', { actor, cid: id, allowed: bool(b.allowed) });

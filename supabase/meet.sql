@@ -484,6 +484,15 @@ begin
   return public.meet_card(c);
 end $$;
 
+-- A new topic, before, during or after the class. The link stays the same. Returns the room to tell, if one is open.
+create or replace function public.meet_class_rename(actor uuid, cid uuid, title text) returns text
+language plpgsql security definer set search_path = public as $$
+declare c public.meet_classes := public.meet_manage(actor, cid);
+begin
+  update public.meet_classes set title = meet_class_rename.title, updated_at = now() where id = cid;
+  return case when c.status = 'live' then c.room_id end;
+end $$;
+
 create or replace function public.meet_class_cancel(actor uuid, cid uuid) returns void
 language plpgsql security definer set search_path = public as $$
 declare c public.meet_classes := public.meet_manage(actor, cid);

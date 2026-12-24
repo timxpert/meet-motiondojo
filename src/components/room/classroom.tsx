@@ -1,5 +1,5 @@
 'use client';
-import { Circle, Hand, MessageSquare, Mic, MicOff, MonitorUp, MonitorX, PhoneOff, SwitchCamera, UserPlus, Users, Video, VideoOff, Volume2, WifiOff, X } from 'lucide-react';
+import { Circle, Hand, MessageSquare, Mic, MicOff, MonitorUp, MonitorX, Pencil, PhoneOff, SwitchCamera, UserPlus, Users, Video, VideoOff, Volume2, WifiOff, X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
@@ -9,6 +9,7 @@ import { api, RequestError } from '@/lib/request';
 import type { ChatRow, Entry, Faces, Media } from '@/lib/types';
 import { createRoom, type LiveRoom, type Peer, type RoomState } from '@/video';
 import { InviteDialog } from '@/components/invite';
+import { TopicDialog } from '@/components/topic';
 import { Chat } from './chat';
 import { useFaces } from './faces';
 import { Lobby, type Wants } from './lobby';
@@ -51,6 +52,7 @@ export function Classroom({ slug, initial, guestsAllowed, startNow }: { slug: st
   const [since, setSince] = useState<number | null>(null);
   const spent = useRef(initial.spentS); // seconds, brought up to date when they leave
   const [asking, setAsking] = useState(false);
+  const [renaming, setRenaming] = useState(false);
   const screenRef = useRef<HTMLVideoElement>(null);
   const joining = useRef(false);
   const stopClock = useCallback(() => setSince((at) => {
@@ -71,6 +73,8 @@ export function Classroom({ slug, initial, guestsAllowed, startNow }: { slug: st
   const tell = useCallback(<T,>(body: object) => api<T>(`classes/${id}`, 'POST', body), [id]);
   const loadChat = useCallback(() => api<ChatRow[]>(`classes/${id}/chat`).then(setRows, () => {}), [id]);
 
+  const retitle = useCallback((title: string) => setEntry((e) => ({ ...e, class: { ...e.class, title } })), []);
+
   useEffect(() => {
     if (!notice) return;
     const t = setTimeout(() => setNotice(''), 6000);
@@ -83,6 +87,7 @@ export function Classroom({ slug, initial, guestsAllowed, startNow }: { slug: st
     room.onProblem(setNotice);
     room.onMessage((m) => {
       if (m.type === 'chat-open' && m.trusted) setChatOpen((m.data as { open: boolean }).open);
+      if (m.type === 'title' && m.trusted) retitle((m.data as { title: string }).title);
       if (m.type !== 'chat') return;
       // Only the server's messages are shown as they are. Anything else is just a hint to look at the saved chat.
       if (!m.trusted) {
@@ -96,7 +101,7 @@ export function Classroom({ slug, initial, guestsAllowed, startNow }: { slug: st
       if (row.kind === 'announcement') setBanner(row.body);
     });
     return () => clearTimeout(again);
-  }, [room, loadChat]);
+  }, [room, loadChat, retitle]);
 
   const join = useCallback(async (wants: Wants) => {
     if (!room || joining.current) return;
@@ -261,7 +266,7 @@ export function Classroom({ slug, initial, guestsAllowed, startNow }: { slug: st
       <header className="flex h-14 shrink-0 items-center gap-3 px-4">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/icon-192.png" alt="" className="hidden size-8 rounded-lg sm:block" />
-        <div className="min-w-0 flex-1 leading-tight"><h1 className="truncate text-base sm:text-lg">{entry.class.title}</h1>{since !== null && <Timer since={since} />}</div>
+        <div className="min-w-0 flex-1 leading-tight"><h1 className="text-base sm:text-lg">{host ? <button type="button" onClick={() => setRenaming(true)} title="Change topic" className="flex max-w-full items-center gap-1.5 py-0.5"><span className="truncate">{entry.class.title}</span><Pencil className="size-3.5 shrink-0" aria-label="Change topic" /></button> : <span className="block truncate">{entry.class.title}</span>}</h1>{since !== null && <Timer since={since} />}</div>
         {entry.canRecord ? (
           <Button variant="dark" size="sm" disabled={recording === 'starting'} onClick={() => run(tell({ type: recording === 'on' ? 'stop-recording' : 'record' }).then(look))} aria-label={recording === 'on' ? 'Stop recording' : 'Start recording'}>
             <Circle className={cn('size-3', recording === 'on' ? 'fill-[#ff3b30] text-[#ff3b30]' : 'fill-current')} />{recording === 'on' ? 'Stop' : recording === 'starting' ? 'Starting…' : 'Record'}
@@ -311,6 +316,8 @@ export function Classroom({ slug, initial, guestsAllowed, startNow }: { slug: st
           <Button variant="danger" onClick={() => { setAsking(false); run(tell({ type: 'end' }).then(() => setEntry((e) => ({ ...e, state: 'over', class: { ...e.class, status: 'ended' } }))).then(() => room!.leave())); }}>End for everyone</Button>
         </div>
       </Dialog>
+      <TopicDialog open={renaming} onClose={() => setRenaming(false)} topic={entry.class.title} action="Save"
+        onSave={async (title) => { await tell({ type: 'rename', title }); retitle(title); setRenaming(false); }} />
       <InviteDialog link={link} title={entry.class.title} onClose={() => setLink('')} />
     </div>
   );

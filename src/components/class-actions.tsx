@@ -4,28 +4,23 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { api } from '@/lib/request';
 import type { ClassFull } from '@/lib/types';
+import { TopicDialog } from './topic';
 import { Button } from './ui/button';
 import { Confirm } from './ui/dialog';
 import { Input, Problem } from './ui/form';
 
-/** Starts a class on the spot and goes straight into its room */
+const UNNAMED = 'Dojo’s Meet';
+
+/** Asks for the topic, starts a class on the spot and goes straight into its room */
 export function StartNow() {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const go = async () => {
-    setBusy(true);
-    setError('');
-    try {
-      const c = await api<{ slug: string }>('classes', 'POST', {
-        instant: true, title: 'Dojo’s Meet', startsAt: new Date().toISOString(), durationMin: 60, audience: 'all', waitingRoom: false, guestsAllowed: true,
-      });
-      location.href = `/room/${c.slug}?start=1`;
-    } catch (e) {
-      setError((e as Error).message);
-      setBusy(false);
-    }
+  const [open, setOpen] = useState(false);
+  const go = async (topic: string) => {
+    const c = await api<{ slug: string }>('classes', 'POST', {
+      instant: true, title: topic || UNNAMED, startsAt: new Date().toISOString(), durationMin: 60, audience: 'all', waitingRoom: false, guestsAllowed: true,
+    });
+    location.href = `/room/${c.slug}?start=1`;
   };
-  return <><Button size="lg" onClick={go} disabled={busy}>{busy ? 'Starting…' : 'New class'}</Button><Problem className="order-last w-full">{error}</Problem></>;
+  return <><Button size="lg" onClick={() => setOpen(true)}>New class</Button><TopicDialog open={open} onClose={() => setOpen(false)} placeholder={UNNAMED} optional action="Start" onSave={go} /></>;
 }
 
 /** Takes a pasted link, or just the last part of one */
@@ -46,6 +41,7 @@ export function JoinBox() {
 
 export function ClassManage({ c, admin }: { c: ClassFull; admin: boolean }) {
   const router = useRouter();
+  const [renaming, setRenaming] = useState(false);
   const [ask, setAsk] = useState<'cancel' | 'delete' | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -67,9 +63,12 @@ export function ClassManage({ c, admin }: { c: ClassFull; admin: boolean }) {
   };
   return (
     <>
+      {c.status !== 'scheduled' && <Button variant="outline" onClick={() => setRenaming(true)}>Rename</Button>}
       {c.status === 'scheduled' && <Button variant="outline" onClick={() => setAsk('cancel')}>Cancel class</Button>}
       {admin && c.status !== 'live' && <Button variant="outline" size="icon" onClick={() => setAsk('delete')} aria-label="Delete class" title="Delete class"><Trash2 /></Button>}
       <Problem className="w-full">{error}</Problem>
+      <TopicDialog open={renaming} onClose={() => setRenaming(false)} topic={c.title} action="Save"
+        onSave={async (title) => { await api(`classes/${c.id}`, 'POST', { type: 'rename', title }); setRenaming(false); router.refresh(); }} />
       <Confirm open={ask !== null} onClose={() => setAsk(null)} busy={busy} onConfirm={go}
         title={ask === 'delete' ? 'Delete this class?' : 'Cancel this class?'} action={ask === 'delete' ? 'Delete class' : 'Cancel class'}
         body={ask === 'delete' ? 'This also deletes its recordings and attendance.' : 'Students are told. This can’t be undone.'} />

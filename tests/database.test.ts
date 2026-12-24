@@ -66,6 +66,19 @@ test('students cannot schedule, and an instructor can only change their own clas
   assert.equal(await code(schedule(ada, { durationMin: 5 })), 'bad_input');
 });
 
+test('the topic can change at any time, by whoever runs the class, and the link stays the same', async () => {
+  const c = await live(ada, { title: 'Dojo’s Meet' });
+  const rename = (actor: string, title: string) => rpc<string | null>('meet_class_rename', { actor, cid: c.id, title });
+  assert.equal(await code(rename(s1, 'Mine now')), 'not_allowed');
+  assert.equal(await code(rename(ben, 'Mine now')), 'not_allowed');
+  assert.equal(await code(rename(ada, 'x')), 'bad_input');
+  assert.ok(await rename(ada, 'Null objects')); // the room to tell
+  assert.equal((await rpc<{ class: Card }>('meet_knock', { actor: s1, guest: null, ref: c.slug })).class.title, 'Null objects');
+  await rpc('meet_class_end', { actor: ada, cid: c.id });
+  assert.equal(await rename(sensei, 'Null objects, part 1'), null); // over: nobody to tell
+  assert.equal(await sql(`select title from meet_classes where id = '${c.id}'`), 'Null objects, part 1');
+});
+
 test('a class for phase 2 is invisible to phase 1, in lists, pages and rooms', async () => {
   const c = await live(ada, { title: 'Phase two only', audience: 'phases', audiencePhases: [2] });
   const titles = async (a: string) => (await rpc<{ items: Card[] }>('meet_class_list', { actor: a, scope: 'upcoming', mine: false, page: 1, size: 50 })).items.map((i) => i.title);

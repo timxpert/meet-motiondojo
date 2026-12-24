@@ -178,6 +178,15 @@ test('a guest gets into one class, after the instructor lets them in', async () 
   assert.equal((await g.send(routes.classes.POST, form())).status, 401);
 });
 
+test('a new topic reaches everyone in the class', async () => {
+  const c = await schedule();
+  await tell(teacher, c.id, { type: 'start' });
+  assert.equal((await tell(student, c.id, { type: 'rename', title: 'Hacked' })).status, 403);
+  assert.equal((await tell(teacher, c.id, { type: 'rename', title: '  ' })).status, 400);
+  assert.equal((await tell(teacher, c.id, { type: 'rename', title: ' Camera rigs ' })).status, 200);
+  assert.deepEqual(video.named('broadcast').at(-1)!.slice(1), ['room-' + c.id, 'title', { title: 'Camera rigs' }]);
+});
+
 const finished = async (url: string, size: number) => {
   const c = await schedule();
   await tell(teacher, c.id, { type: 'start' });
