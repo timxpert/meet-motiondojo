@@ -46,6 +46,10 @@ class ClassPage private constructor(private val app: Application) {
     var hungry = false
         private set
 
+    /** Meet is what's on the screen. Nothing is shared then, or the class would see Meet inside Meet. */
+    @Volatile
+    var inFront = false
+
     init {
         web.settings.apply {
             javaScriptEnabled = true
@@ -156,6 +160,7 @@ class ClassPage private constructor(private val app: Application) {
     fun exit(a: MainActivity) {
         if (window !== a) return // a newer window already has it
         window = null
+        inFront = false
         (web.parent as? ViewGroup)?.removeView(web)
         context.baseContext = app
         if (!inClass) close()

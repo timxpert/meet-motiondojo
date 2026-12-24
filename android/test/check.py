@@ -27,6 +27,7 @@ ok(f'nor after coming back {back}', len(back) > 1 and back[1] == back[-1])
 cam = next((m for l in log if (m := re.match(r'camera (\d+)x(\d+)', l))), None)
 ok(f'the camera is upright on an upright phone ({cam and cam[0]})', bool(cam) and int(cam[2]) > int(cam[1]))
 sizes = [tuple(map(int, m.groups())) for l in parts.get('on its side', []) if (m := re.search(r'size=(\d+)x(\d+)', l))]
+for f in ['mic-other.txt', 'mic-swiped.txt']: ok(f'the microphone is not silenced ({f})', 'not silenced' in open(f).read().strip().split('\n')[-1])
 ok('turning the phone turns the picture', any(w > h for w, h in sizes))
 ok('coming back finds the same class', sum(l.startswith('opened') for l in log) == 1)
 ok('Leave in the notification leaves', 'left' in log)

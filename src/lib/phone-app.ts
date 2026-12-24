@@ -3,7 +3,8 @@
    other apps. It only offers this to Meet's own address.
 
    The app sends the screen as pictures and this page puts them in the class, so the
-   phone has one connection to the room, not two. */
+   phone has one connection to the room, not two. It sends none while Meet is in front:
+   that would be Meet showing itself, smaller and smaller. The class keeps the last one. */
 
 type Bridge = { postMessage(text: string): void; onmessage: ((e: { data: string | ArrayBuffer }) => void) | null };
 type FromApp = { type: 'sharing' | 'cancelled' | 'failed' | 'ended' | 'leave' | 'stopped' | 'picture'; why?: string; jpeg?: string };
@@ -52,20 +53,7 @@ export const watchPhoneScreen = (f: () => void) => {
 let left: () => void = () => {};
 let stopped: (why: string) => void = () => {};
 
-/* While Meet is in front, a picture of the screen is a picture of Meet, showing itself smaller and smaller.
-   So those are left out, and the class keeps seeing the last app that was open. */
-const LEAVING = 500; // Meet is still sliding off the screen
-let awayAt = 0;
-if (typeof window !== 'undefined')
-  window.addEventListener('blur', () => {
-    awayAt = Date.now();
-    if (now) send({ type: 'got' });
-  });
-
 async function picture(data: ArrayBuffer) {
-  if (document.hasFocus()) return; // asked for again when they leave Meet
-  const early = awayAt + LEAVING - Date.now();
-  if (early > 0) return void setTimeout(() => void picture(data), early);
   try {
     const p = await createImageBitmap(new Blob([data], { type: 'image/jpeg' }));
     if (!now) return p.close();
@@ -133,6 +121,7 @@ export async function askForPhoneScreen(): Promise<boolean> {
   // Android only sends a picture when something moves. Repeating the last one lets people who join later see it.
   now = { film: f, last, again: setInterval(() => now?.film.show(now.last), 1000), shown: false };
   changed();
+  send({ type: 'got' });
   navigator.mediaDevices.getDisplayMedia = async () => new MediaStream([f.track]);
   return true;
 }

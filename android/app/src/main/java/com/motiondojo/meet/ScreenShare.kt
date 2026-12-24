@@ -56,7 +56,7 @@ class ScreenShare(c: Context, consent: Intent, private val page: ClassPage, priv
         try {
             fitScreen()
             // If the page never answers (it was reloading), try again after a moment
-            if (page.hungry || began - sentAt > 3000) reader.acquireLatestImage()?.use { image ->
+            if (!page.inFront && (page.hungry || began - sentAt > 3000)) reader.acquireLatestImage()?.use { image ->
                 val p = image.planes[0]
                 val row = Bitmap.createBitmap(p.rowStride / p.pixelStride, image.height, Bitmap.Config.ARGB_8888)
                 row.copyPixelsFromBuffer(p.buffer)

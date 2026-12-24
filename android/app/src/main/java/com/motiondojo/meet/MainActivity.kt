@@ -37,6 +37,16 @@ class MainActivity : ComponentActivity() {
         consent.launch(if (Build.VERSION.SDK_INT >= 34) m.createScreenCaptureIntent(MediaProjectionConfig.createConfigForDefaultDisplay()) else m.createScreenCaptureIntent())
     }
 
+    // Not onResume and onPause: Android's own questions pause Meet while it's still showing
+    override fun onStart() {
+        super.onStart()
+        page.inFront = true
+    }
+    override fun onStop() {
+        page.inFront = false
+        super.onStop()
+    }
+
     override fun onDestroy() {
         page.exit(this)
         super.onDestroy()
