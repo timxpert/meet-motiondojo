@@ -36,7 +36,7 @@ task=$(adb shell am stack list | grep -oE 'taskId=[0-9]+: com.motiondojo.meet' |
 adb shell dumpsys audio | grep -iE 'silenced|session' | grep -i 'motiondojo\|silenced' > mic-swiped.txt
 adb shell cmd statusbar expand-notifications; sleep 3; shot 4-notification; adb shell cmd statusbar collapse; sleep 1
 mark 'back'; adb shell am start -W -n com.motiondojo.meet/.MainActivity; sleep 5; shot 5-back
-adb shell input keyevent HOME; sleep 1; adb shell cmd statusbar expand-notifications; sleep 2
+mark 'home'; adb shell input keyevent HOME; sleep 1; adb shell cmd statusbar expand-notifications; sleep 2
 mark 'leaving'; tap 'Leave|LEAVE'; sleep 6
 adb shell dumpsys activity services com.motiondojo.meet > after.txt
 adb logcat -d > logcat.txt
