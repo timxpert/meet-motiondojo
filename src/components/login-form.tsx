@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { safeNext } from '@/lib/next-path';
 import { api } from '@/lib/request';
 import { Button } from './ui/button';
-import { Problem, Row, Rows } from './ui/form';
+import { Field, Input, Problem } from './ui/form';
 
 const NEXT = 'meet-next';
 
@@ -34,12 +34,10 @@ export function LoginForm({ next, notice, emailLink }: { next: string; notice: s
   if (sent) return <div role="status"><h2 className="mb-2">Check your email</h2><p className="text-muted">If {email} has an account, we’ve sent it a link.</p><Button variant="outline" className="mt-5" onClick={() => setSent(false)}>Use another email</Button></div>;
   return (
     <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void go(); }}>
-      <Rows>
-        <Row label="Email" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
-        {way === 'id' && <Row label="Student ID" required value={memberId} onChange={(e) => setMemberId(e.target.value)} placeholder="MD-XXXX-XXXX" autoCapitalize="characters" autoComplete="off" spellCheck={false} />}
-      </Rows>
+      <Field label="Email"><Input className="h-12 text-base" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} /></Field>
+      {way === 'id' && <Field label="Student ID"><Input className="h-12 text-base" required value={memberId} onChange={(e) => setMemberId(e.target.value)} placeholder="MD-XXXX-XXXX" autoCapitalize="characters" autoComplete="off" spellCheck={false} /></Field>}
       <Problem>{error}</Problem>
-      <Button type="submit" size="lg" className="w-full" disabled={busy}>{busy ? 'One moment…' : way === 'id' ? 'Sign in' : 'Email me a link'}</Button>
+      <Button type="submit" variant="violet" className="h-12 w-full" disabled={busy}>{busy ? 'One moment…' : way === 'id' ? 'Sign in' : 'Email me a link'}</Button>
       {emailLink && <button type="button" className="w-full py-2 text-center text-sm font-semibold text-ink underline" onClick={() => { setWay(way === 'id' ? 'link' : 'id'); setError(''); }}>{way === 'id' ? 'Use an email link' : 'Use your student ID'}</button>}
     </form>
   );
@@ -65,7 +63,12 @@ export function JoinWays({ token, signedIn }: { token: string; signedIn: boolean
   return (
     <>
       {guest ? <GuestForm token={token} /> : <LoginForm next={`/join/${token}`} notice="" />}
-      {!signedIn && <Button variant="outline" size="lg" className="mt-3 w-full" onClick={() => setGuest(!guest)}>{guest ? 'I’m a student' : 'Continue as guest'}</Button>}
+      {!signedIn && (
+        <>
+          <div className="my-5 flex items-center gap-3 text-[13px] text-muted before:h-px before:flex-1 before:bg-line after:h-px after:flex-1 after:bg-line">or</div>
+          <Button variant="outline" className="h-12 w-full border-[#c4c4c4]" onClick={() => setGuest(!guest)}>{guest ? 'Sign in as a student' : 'Continue as guest'}</Button>
+        </>
+      )}
     </>
   );
 }
@@ -83,5 +86,5 @@ function GuestForm({ token }: { token: string }) {
       setBusy(false);
     }
   };
-  return <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void go(); }}><Rows><Row label="Your name" required autoFocus maxLength={60} autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} /></Rows><Problem>{error}</Problem><Button type="submit" size="lg" className="w-full" disabled={busy || !name.trim()}>{busy ? 'One moment…' : 'Ask to join'}</Button></form>;
+  return <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void go(); }}><Field label="Your name"><Input className="h-12 text-base" required autoFocus maxLength={60} autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} /></Field><Problem>{error}</Problem><Button type="submit" variant="violet" className="h-12 w-full" disabled={busy || !name.trim()}>{busy ? 'One moment…' : 'Ask to join'}</Button></form>;
 }

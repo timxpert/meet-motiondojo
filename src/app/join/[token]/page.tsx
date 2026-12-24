@@ -14,12 +14,15 @@ export default async function Join({ params }: { params: Promise<{ token: string
     if (e instanceof AppError && e.code === 'bad_invite') return null;
     throw e;
   });
-  if (!i) return <Door title="This link has expired" lead="Ask the instructor for a new one." />;
+  if (!i) return <Door title="This link has expired" lead={<p className="mt-2 text-center text-muted">Ask the instructor for a new one.</p>} />;
   const actor = await userId();
   if (actor && (await rpc<boolean>('meet_may_attend', { actor, ref: i.slug }))) redirect(`/room/${i.slug}`);
   return (
-    <Door title={i.title} above={i.instructor && <Avatar name={i.instructor} src={i.photo} className="mb-5 size-16 bg-stage-line text-xl text-on-dark" />}
-      lead={<>{i.instructor && <span className="block text-on-dark">{i.instructor}</span>}{i.live ? 'Live now' : <When iso={i.startsAt} />}</>}>
+    <Door title={i.title} lead={
+      <div className="mt-3 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-sm text-muted">
+        {i.instructor && <span className="flex items-center gap-2"><Avatar name={i.instructor} src={i.photo} className="size-6 text-[10px]" />{i.instructor}</span>}
+        {i.live ? <span className="rounded-full bg-violet px-2 py-0.5 text-xs font-semibold text-white">Live</span> : <span className="basis-full text-center"><When iso={i.startsAt} /></span>}
+      </div>}>
       <JoinWays token={token} signedIn={Boolean(actor)} />
     </Door>
   );

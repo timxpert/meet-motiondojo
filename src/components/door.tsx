@@ -1,17 +1,14 @@
 import type { ReactNode } from 'react';
 
-/** The pages before you're inside: signing in, and joining by link. Black says where you're going, white is what to do. */
-export const Door = ({ title, above, lead, children }: { title: string; above?: ReactNode; lead?: ReactNode; children?: ReactNode }) => (
-  <main className="flex min-h-dvh flex-col lg:grid lg:grid-cols-2">
-    <header className="flex min-h-[38dvh] flex-col justify-between gap-8 bg-ink px-6 pt-6 pb-8 text-on-dark lg:min-h-dvh lg:p-12">
+/** The pages before you're inside: signing in, and joining by link */
+export const Door = ({ title, lead, children }: { title: string; lead?: ReactNode; children?: ReactNode }) => (
+  <main className="at-door flex min-h-dvh flex-col items-center px-6 pt-14 pb-10 sm:justify-center sm:bg-soft sm:pt-10">
+    <div className="w-full max-w-[400px] sm:max-w-[440px] sm:rounded-panel sm:border sm:border-line sm:bg-paper sm:p-10">
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src="/mark-white.png" alt="Motion Dojo Meet" className="h-7 w-auto self-start lg:h-9" />
-      <div>
-        {above}
-        <h1 className="max-w-[16ch] text-[clamp(1.9rem,8.5vw,3.5rem)] leading-[1.08] break-words lg:text-[clamp(2.5rem,4vw,4rem)]">{title}</h1>
-        {lead && <p className="mt-3 text-base text-on-dark-muted">{lead}</p>}
-      </div>
-    </header>
-    {children && <div className="flex-1 px-6 pt-8 pb-10 lg:grid lg:place-items-center"><div className="mx-auto w-full max-w-sm">{children}</div></div>}
+      <img src="/mark.png" alt="Motion Dojo Meet" className="mx-auto h-6 w-auto" />
+      <h1 className="mt-7 text-center text-[22px] leading-snug tracking-[-0.015em] break-words">{title}</h1>
+      {lead}
+      {children && <div className="mt-8">{children}</div>}
+    </div>
   </main>
 );

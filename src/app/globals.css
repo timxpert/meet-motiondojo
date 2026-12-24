@@ -15,6 +15,8 @@
   --color-stage-line: #3d3d3d;
   --color-on-dark: #ffffff;
   --color-on-dark-muted: #b3b3b3;
+  --color-violet: #4c1cb3; /* Dojo violet (#6d32e8), darker. Only on the pages before you're inside. */
+  --color-violet-deep: #3b1590;
   --color-danger: #c81e1e;
   --color-danger-tint: #fdecec;
 
@@ -41,6 +43,7 @@
   button, [role='button'], summary { cursor: pointer; }
   button:disabled { cursor: not-allowed; }
   :focus-visible { outline: 2.5px solid var(--color-ink); outline-offset: 2px; }
+  .at-door :focus-visible { outline-color: var(--color-violet); }
   .on-dark :focus-visible { outline-color: var(--color-paper); }
   dialog { margin: auto; }
   dialog::backdrop { background: rgb(0 0 0 / 0.6); }
