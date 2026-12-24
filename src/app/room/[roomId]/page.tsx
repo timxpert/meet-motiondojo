@@ -4,11 +4,12 @@ import type { ClassFull, Entry } from '@/lib/types';
 import { enter } from '@/server/classroom';
 import { rpc } from '@/server/deps';
 import { AppError } from '@/server/errors';
+import { query, type Search } from '@/server/page';
 import { whoIsHere } from '@/server/session';
 
 export const metadata = { title: 'Classroom' };
 /** roomId is the class's address name, such as alight-motion-advanced. The video room's own id never leaves the server. */
-export default async function Room({ params }: { params: Promise<{ roomId: string }> }) {
+export default async function Room({ params, searchParams }: { params: Promise<{ roomId: string }>; searchParams: Search }) {
   const { roomId: slug } = await params;
   let entry: Entry;
   let guests = true;
@@ -21,5 +22,5 @@ export default async function Room({ params }: { params: Promise<{ roomId: strin
     if (e instanceof AppError && ['not_found', 'bad_invite'].includes(e.code)) notFound();
     throw e;
   }
-  return <Classroom slug={entry.class.slug} initial={entry} guestsAllowed={guests} />;
+  return <Classroom slug={entry.class.slug} initial={entry} guestsAllowed={guests} startNow={(await query(searchParams)).get('start') === '1'} />;
 }

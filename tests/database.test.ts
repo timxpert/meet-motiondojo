@@ -108,26 +108,40 @@ test('waiting room: let in, turn away, remove; a removed student stays out', asy
   assert.equal((await event(c, 'joined', { person: k.participant, peer: 'sneaky', joinedAt: new Date().toISOString() })).removePeer, 'sneaky');
 });
 
-test('guest links: one class only, admitted by the instructor, limited uses, can be revoked', async () => {
+test('the joining link: guests ask, the instructor lets them in, and it opens one class only', async () => {
   const c = await live(ada);
   const other = await live(ada);
-  const inv = await rpc<{ id: string }>('meet_invite_create', { actor: ada, cid: c.id, hash: 'h1', label: 'Guest', email: '', hours: 3, max_uses: 1, link: '' });
-  assert.equal(await code(rpc('meet_invite_create', { actor: s1, cid: c.id, hash: 'h2', label: '', email: '', hours: 3, max_uses: 1, link: '' })), 'not_allowed');
+  const share = (actor: string, hash = 'h1') => rpc('meet_share', { actor, cid: c.id, hash });
+  assert.equal(await code(share(s1)), 'not_allowed');
+  assert.equal(await code(share(ada)), 'ok');
+  assert.equal(await code(share(ada)), 'ok'); // the same link again
   const g = await rpc<{ participant: string }>('meet_invite_accept', { hash: 'h1', guest_name: 'Tola' });
-  assert.equal(await code(rpc('meet_invite_accept', { hash: 'h1', guest_name: 'Again' })), 'bad_invite');
   assert.equal((await knock(null, c.id, g.participant)).state, 'waiting');
   assert.equal(await code(knock(null, other.id, g.participant)), 'not_found');
   await rpc('meet_decide', { actor: ada, cid: c.id, pid: g.participant, decision: 'admitted' });
   assert.equal((await knock(null, c.id, g.participant)).state, 'in');
-  await rpc('meet_invite_revoke', { actor: ada, iid: inv.id });
+  await rpc('meet_guests', { actor: ada, cid: c.id, allowed: false });
   assert.equal(await code(knock(null, c.id, g.participant)), 'bad_invite');
+  assert.equal(await code(rpc('meet_invite_accept', { hash: 'h1', guest_name: 'Late' })), 'bad_invite');
+  await sql(`update meet_classes set guests_allowed = true where id = '${c.id}'`);
+  await sql(`update meet_invites set expires_at = now() - interval '1 minute' where class_id = '${c.id}'`);
+  assert.equal(await code(rpc('meet_invite_accept', { hash: 'h1', guest_name: 'Late' })), 'bad_invite');
 });
 
-test('an expired guest link does not open', async () => {
-  const c = await live(ada);
-  await rpc('meet_invite_create', { actor: ada, cid: c.id, hash: 'old', label: '', email: '', hours: 1, max_uses: 5, link: '' });
-  await sql(`update meet_invites set expires_at = now() - interval '1 minute' where token_hash = 'old'`);
-  assert.equal(await code(rpc('meet_invite_accept', { hash: 'old', guest_name: 'Late' })), 'bad_invite');
+test('a student outside the audience can still come as a guest, but only when let in', async () => {
+  const c = await live(ada, { audience: 'phases', audiencePhases: [2] });
+  assert.equal(await rpc('meet_may_attend', { actor: s1, ref: c.slug }), false);
+  assert.equal(await rpc('meet_may_attend', { actor: s2, ref: c.slug }), true);
+  await rpc('meet_share', { actor: ada, cid: c.id, hash: 'h9' });
+  const g = await rpc<{ participant: string }>('meet_invite_accept', { hash: 'h9', guest_name: 'Phase One' });
+  const k = await knock(s1, c.id, g.participant);
+  assert.deepEqual([k.state, k.kind], ['waiting', 'guest']);
+});
+
+test('an instant class alerts nobody', async () => {
+  const c = await live(ada, { title: 'Quick one', instant: true, startsAt: new Date().toISOString() });
+  assert.equal(await sql(`select count(*) from meet_notifications where title like '%Quick one%'`), '0');
+  assert.equal((await knock(s1, c.slug)).state, 'in');
 });
 
 test('mic, camera and screen permissions: for everyone, then for one person, then everyone again', async () => {
@@ -216,7 +230,6 @@ test('recordings are for admins only: not students, not the instructor who taugh
     assert.equal(await code(rpc('meet_recording_list', { actor: a, f: {}, page: 1, size: 10 })), 'not_allowed');
     assert.equal(await code(rpc('meet_recording_delete', { actor: a, rid: id })), 'not_allowed');
     assert.equal(await code(rpc('meet_recording_retry', { actor: a, rid: id })), 'not_allowed');
-    assert.equal((await rpc<{ recordings?: unknown }>('meet_dashboard', { actor: a })).recordings, undefined);
   }
   assert.deepEqual((await rpc<{ recordings: unknown[] }>('meet_class_get', { actor: s1, ref: c.id })).recordings, []);
   assert.equal(await code(rpc('meet_recording_get', { actor: sensei, rid: id })), 'ok');

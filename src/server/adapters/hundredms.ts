@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import { AppError } from '../errors';
 import { appUrl, need } from '../env';
-import type { Media, RecordingState, RoomEvent, Seat, VideoProvider } from '../video';
+import type { Media, RecordingState, Seat, VideoProvider } from '../video';
 
 /* 100ms, over its REST API (https://www.100ms.live/docs/server-side/v2). */
 

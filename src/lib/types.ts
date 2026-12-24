@@ -3,14 +3,14 @@ export type Person = { id: string; name: string; avatar?: string | null; bio?: s
 export type ClassCard = {
   id: string; slug: string; title: string; description: string; startsAt: string; durationMin: number; phase: number | null;
   status: ClassStatus; startedAt: string | null; endedAt: string | null; waitingRoom: boolean; recordingEnabled: boolean;
-  lesson: { id: string; title: string } | null; instructor: Person | null;
+  instant: boolean; instructor: Person | null;
 };
 export type RecordingStatus = 'requested' | 'recording' | 'processing' | 'ready' | 'failed';
 export type Resource = { title: string; url: string };
 export type ClassFull = ClassCard & {
   objectives: string[]; resources: Resource[]; canManage: boolean;
   recordings: { id: string; status: RecordingStatus; durationS: number | null; error: string | null }[];
-  audience?: 'all' | 'phases' | 'selected'; audiencePhases?: number[]; guestsAllowed?: boolean; lessonId?: string | null; students?: Person[];
+  audience?: 'all' | 'phases' | 'selected'; audiencePhases?: number[]; guestsAllowed?: boolean; students?: Person[];
 };
 export type RecordingCard = {
   id: string; status: RecordingStatus; audio: 'none' | 'making' | 'ready' | 'failed'; audioBytes: number | null; durationS: number | null; sizeBytes: number | null; at: string; error: string | null;
@@ -32,5 +32,4 @@ export type Analytics = {
   months: (Usage & { month: string; classes: number })[]; activity: { at: string; who: string | null; action: string; detail: string }[];
 };
 export type AttendanceItem = { class: ClassCard; seconds: number | null; reconnects: number | null; joinedAt: string | null; attended: number | null };
-export type Dashboard = { upcoming: ClassCard[]; past: ClassCard[]; recordings?: RecordingCard[]; attendance?: AttendanceItem[];
-  stats?: { classes: number; students: number; attendances: number; avgSeconds: number } } & Partial<Analytics>;
+export type Dashboard = { upcoming: ClassCard[]; past: ClassCard[] };

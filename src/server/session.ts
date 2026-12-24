@@ -32,11 +32,13 @@ export function unseal(purpose: string, token: string | undefined | null): strin
   const [value, exp] = JSON.parse(Buffer.from(body, 'base64url').toString()) as [string, number];
   return exp > Date.now() / 1000 ? value : null;
 }
+/** The same class always has the same link, and it can't be worked out without our secret */
+export const joiningToken = (classId: string) => mac(`join.${classId}`).slice(0, 24);
 export const hash = (s: string) => crypto.createHash('sha256').update(s).digest('hex');
 
 const options = (seconds: number) => ({ httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax' as const, path: '/', maxAge: seconds });
 export async function startSession(userId: string) {
-  (await cookies()).set(SESSION, seal('session', userId, 14 * DAY), options(14 * DAY));
+  (await cookies()).set(SESSION, seal('session', userId, 60 * DAY), options(60 * DAY));
 }
 export async function endSession() {
   (await cookies()).delete(SESSION);
@@ -47,10 +49,10 @@ export async function startGuest(participant: string, until: Date) {
 }
 
 export const userId = async () => unseal('session', (await cookies()).get(SESSION)?.value);
-/** For inside a classroom: a member, else the guest their invitation made them */
+/** For inside a classroom: a member, or the guest a joining link made them */
 export async function whoIsHere(): Promise<{ actor: string | null; guest: string | null }> {
   const actor = await userId();
-  const guest = actor ? null : unseal('guest', (await cookies()).get(GUEST)?.value);
+  const guest = unseal('guest', (await cookies()).get(GUEST)?.value);
   if (!actor && !guest) throw new AppError('signed_out');
   return { actor, guest };
 }

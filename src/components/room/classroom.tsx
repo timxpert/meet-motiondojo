@@ -1,5 +1,5 @@
 'use client';
-import { Circle, Hand, LayoutGrid, MessageSquare, Mic, MicOff, MonitorUp, MonitorX, PhoneOff, SwitchCamera, SquareUser, Users, Video, VideoOff, Volume2, WifiOff, X } from 'lucide-react';
+import { Circle, Hand, Link2, MessageSquare, Mic, MicOff, MonitorUp, MonitorX, PhoneOff, SwitchCamera, Users, Video, VideoOff, Volume2, WifiOff, X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
@@ -25,7 +25,7 @@ function Control({ on = true, label, icon, onClick, tone, disabled, badge, text 
   );
 }
 
-export function Classroom({ slug, initial, guestsAllowed }: { slug: string; initial: Entry; guestsAllowed: boolean }) {
+export function Classroom({ slug, initial, guestsAllowed, startNow }: { slug: string; initial: Entry; guestsAllowed: boolean; startNow: boolean }) {
   const [room, setRoom] = useState<LiveRoom | null>(null);
   useEffect(() => setRoom(createRoom()), []);
   const live = useSyncExternalStore(useCallback((f) => room?.subscribe(f) ?? (() => {}), [room]), () => room?.get() ?? nothing, () => nothing);
@@ -37,7 +37,7 @@ export function Classroom({ slug, initial, guestsAllowed }: { slug: string; init
   const [notice, setNotice] = useState('');
   const [banner, setBanner] = useState('');
   const [panel, setPanel] = useState<'chat' | 'people' | null>(null);
-  const [layout, setLayout] = useState<'speaker' | 'grid'>('speaker');
+  const [link, setLink] = useState('');
   const [rows, setRows] = useState<ChatRow[]>([]);
   const [unread, setUnread] = useState(0);
   const [chatOpen, setChatOpen] = useState(initial.chatOpen);
@@ -108,6 +108,34 @@ export function Classroom({ slug, initial, guestsAllowed }: { slug: string; init
       setBusy(false);
     }
   }, [room, slug, loadChat, tell]);
+
+  const start = useCallback(async (w: Wants) => {
+    setBusy(true);
+    try {
+      await tell({ type: 'start' });
+      setReady(w);
+      await join(w);
+    } catch (e) {
+      say(e);
+    } finally {
+      setBusy(false);
+    }
+  }, [tell, join, say]);
+
+  const share = useCallback(async () => {
+    const { link: l } = await api<{ link: string }>(`classes/${id}/share`, 'POST', {});
+    setLink(l);
+    await navigator.clipboard?.writeText(l).catch(() => {});
+  }, [id]);
+
+  // "New class" on the dashboard: straight in, with the link ready to send
+  const started = useRef(false);
+  useEffect(() => {
+    if (!room || !startNow || started.current) return;
+    started.current = true;
+    history.replaceState(null, '', location.pathname); // reloading shouldn't do it again
+    if (initial.kind === 'host' && !initial.started) void start({ mic: false, cam: false }).then(share).catch(say);
+  }, [room, startNow, initial, start, share, say]);
 
   // Waiting: ask again every few seconds, spread out so 100 people don't all ask at once
   useEffect(() => {
@@ -189,18 +217,7 @@ export function Classroom({ slug, initial, guestsAllowed }: { slug: string; init
       <Frame notice={notice}>
         <Lobby entry={entry} ready={Boolean(ready)} busy={busy || live.status === 'connecting'} recording={entry.class.recordingEnabled}
           onReady={(w) => { setReady(w); void join(w); }}
-          onStart={async (w) => {
-            setBusy(true);
-            try {
-              await tell({ type: 'start' });
-              setReady(w);
-              await join(w);
-            } catch (e) {
-              say(e);
-            } finally {
-              setBusy(false);
-            }
-          }} />
+          onStart={start} />
       </Frame>
     );
 
@@ -224,7 +241,6 @@ export function Classroom({ slug, initial, guestsAllowed }: { slug: string; init
     setChat: (on) => { setChatOpen(on); run(tell({ type: 'chat', open: on })); },
     setGuests: (on) => { setGuests(on); run(tell({ type: 'guests', allowed: on })); },
     record: (on) => run(tell({ type: on ? 'record' : 'stop-recording' })),
-    invite: () => api<{ link: string }>(`classes/${id}/invites`, 'POST', { hours: 6, maxUses: 1 }).then((r) => r.link, (e) => { say(e); throw e; }),
   } : null;
   const hands = live.peers.filter((p) => p.hand && !p.me).length;
 
@@ -235,13 +251,14 @@ export function Classroom({ slug, initial, guestsAllowed }: { slug: string; init
         <img src="/icon-192.png" alt="" className="size-8 rounded-lg" />
         <h1 className="min-w-0 flex-1 truncate text-lg">{entry.class.title}</h1>
         {(live.recording || tools?.recording === 'on') && <span role="status" className="flex items-center gap-1.5 text-sm font-semibold"><Circle className="size-3 fill-[#ff3b30] text-[#ff3b30]" aria-hidden />Recording</span>}
+        {host && guests && <Button variant="dark" size="sm" onClick={() => run(share())}><Link2 /><span className="hidden sm:inline">Copy link</span><span className="sr-only sm:hidden">Copy link</span></Button>}
       </header>
       {(live.status === 'reconnecting' || live.status === 'lost') && <p role="status" className="flex items-center justify-center gap-2 bg-white px-4 py-2 font-semibold text-ink"><WifiOff className="size-4.5" />Your connection dropped. Reconnecting…</p>}
       {live.soundBlocked && <button type="button" onClick={() => run(room!.playSound())} className="flex items-center justify-center gap-2 bg-white px-4 py-2.5 font-semibold text-ink"><Volume2 className="size-4.5" />Tap to hear the class</button>}
       {banner && <div role="status" className="flex items-start gap-3 bg-white px-4 py-2.5 text-ink"><p className="flex-1 break-words"><span className="font-semibold">Announcement: </span>{banner}</p><button type="button" onClick={() => setBanner('')} aria-label="Dismiss"><X className="size-5" /></button></div>}
 
       <div className="relative flex min-h-0 flex-1">
-        <main className="flex min-w-0 flex-1 flex-col"><Stage room={room!} peers={live.peers} layout={layout} screenRef={screenRef} /></main>
+        <main className="flex min-w-0 flex-1 flex-col"><Stage room={room!} peers={live.peers} screenRef={screenRef} /></main>
         {panel && (
           <aside className="absolute inset-0 z-10 flex flex-col bg-stage md:static md:m-2.5 md:ml-0 md:w-88 md:rounded-[14px]" aria-label={panel === 'chat' ? 'Chat' : 'People'}>
             <div className="flex items-center justify-between border-b border-stage-line py-2 pr-2 pl-4"><h2>{panel === 'chat' ? 'Chat' : 'People'}</h2><Button variant="panel" size="icon" onClick={() => setPanel(null)} aria-label="Close panel"><X /></Button></div>
@@ -249,6 +266,14 @@ export function Classroom({ slug, initial, guestsAllowed }: { slug: string; init
           </aside>
         )}
       </div>
+
+      {tools && tools.waiting.length > 0 && panel !== 'people' && (
+        <div role="status" className="absolute inset-x-3 bottom-24 z-10 mx-auto flex max-w-md items-center gap-2 rounded-control bg-paper p-3 pl-4 text-ink sm:right-5 sm:left-auto sm:mx-0">
+          <p className="min-w-0 flex-1 truncate font-medium">{tools.waiting.length === 1 ? `${tools.waiting[0].name} wants to join` : `${tools.waiting.length} people want to join`}</p>
+          {tools.waiting.length === 1 ? <Button variant="ghost" size="sm" onClick={() => tools.decide(tools.waiting[0].id, 'rejected')}>No</Button> : <Button variant="ghost" size="sm" onClick={() => open('people')}>See who</Button>}
+          <Button size="sm" onClick={() => tools.decide(tools.waiting.length === 1 ? tools.waiting[0].id : null, 'admitted')}>{tools.waiting.length === 1 ? 'Let in' : 'Let all in'}</Button>
+        </div>
+      )}
 
       {notice && <p role="alert" className="absolute inset-x-4 bottom-24 z-20 mx-auto max-w-md rounded-control bg-paper px-4 py-3 text-center font-medium text-ink">{notice}</p>}
 
@@ -261,7 +286,6 @@ export function Classroom({ slug, initial, guestsAllowed }: { slug: string; init
         {!host && <Control on={!!me?.hand} tone={me?.hand ? 'active' : undefined} label={me?.hand ? 'Lower hand' : 'Raise hand'} icon={<Hand />} onClick={() => run(room!.raiseHand(!me?.hand))} />}
         <Control on={panel === 'chat'} label="Chat" badge={unread} icon={<MessageSquare />} onClick={() => open('chat')} />
         <Control on={panel === 'people'} label={desk.waiting.length ? `People, ${desk.waiting.length} waiting` : 'People'} badge={host ? desk.waiting.length + hands : undefined} icon={<Users />} onClick={() => open('people')} />
-        <span className="hidden sm:block"><Control on={layout === 'grid'} label={layout === 'grid' ? 'Focus on the speaker' : 'Show everyone in a grid'} icon={layout === 'grid' ? <SquareUser /> : <LayoutGrid />} onClick={() => setLayout(layout === 'grid' ? 'speaker' : 'grid')} /></span>
         <Control tone="danger" label="Leave" text="Leave" icon={<PhoneOff />} onClick={() => (host ? setAsking(true) : void leave())} />
       </nav>
 
@@ -271,6 +295,10 @@ export function Classroom({ slug, initial, guestsAllowed }: { slug: string; init
           <Button variant="outline" onClick={leave}>Only leave</Button>
           <Button variant="danger" onClick={() => { setAsking(false); run(tell({ type: 'end' }).then(() => setEntry((e) => ({ ...e, state: 'over', class: { ...e.class, status: 'ended' } }))).then(() => room!.leave())); }}>End class for everyone</Button>
         </div>
+      </Dialog>
+      <Dialog open={Boolean(link)} onClose={() => setLink('')} title="Link copied">
+        <p className="mb-4 text-muted">Send it to anyone. Students go straight in, and you let everyone else in.</p>
+        <input readOnly value={link} aria-label="Class link" onFocus={(e) => e.target.select()} className="h-11 w-full rounded-control border border-[#c4c4c4] px-3" />
       </Dialog>
       <Dialog open={shareHelp} onClose={() => setShareHelp(false)} title="Phones can’t share a screen here">
         <p className="mb-3">Android and iPhone browsers don’t let websites share the screen.</p>

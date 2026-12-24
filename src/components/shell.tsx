@@ -1,5 +1,5 @@
 'use client';
-import { Bell, CalendarDays, ChartNoAxesColumn, CirclePlay, House, LogOut, Menu, Settings, ShieldCheck, UserCheck, X } from 'lucide-react';
+import { Bell, CalendarDays, CirclePlay, House, LogOut, Menu, Settings, ShieldCheck, UserCheck, X } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
@@ -20,7 +20,6 @@ const LINKS = [
 const ADMIN = [
   { href: '/recordings', label: 'Recordings', icon: CirclePlay },
   { href: '/admin', label: 'Admin', icon: ShieldCheck },
-  { href: '/admin/analytics', label: 'Analytics', icon: ChartNoAxesColumn },
 ] as const;
 
 function Notifications({ unread }: { unread: number }) {

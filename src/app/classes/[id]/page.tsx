@@ -1,6 +1,6 @@
 import { ExternalLink } from 'lucide-react';
 import Link from 'next/link';
-import { ClassManage, GuestLinks } from '@/components/class-actions';
+import { ClassManage, CopyLink } from '@/components/class-actions';
 import { ClassStatus } from '@/components/class-list';
 import { Shell } from '@/components/shell';
 import { Avatar, Panel } from '@/components/ui/bits';
@@ -24,9 +24,10 @@ export default async function ClassPage({ params }: { params: Promise<{ id: stri
       <div className="mb-8">
         <ClassStatus c={c} />
         <h1 className="mt-2 mb-3 max-w-3xl">{c.title}</h1>
-        <p className="text-muted"><When iso={c.startsAt} />, {duration(c.durationMin * 60)}.{c.phase && ` ${phaseName(c.phase)}${c.lesson ? `, ${c.lesson.title}` : ''}.`}</p>
+        <p className="text-muted"><When iso={c.startsAt} />, {duration(c.durationMin * 60)}.{c.phase && ` ${phaseName(c.phase)}.`}</p>
         <div className="mt-6 flex flex-wrap gap-2.5">
           {open && <Link href={`/room/${c.slug}`} className={buttonVariants({ size: 'md' })}>{c.canManage ? (c.status === 'live' ? 'Go to class' : 'Open classroom') : c.status === 'live' ? 'Join class' : 'Open waiting room'}</Link>}
+          {c.canManage && open && c.guestsAllowed && <CopyLink id={c.id} />}
           {c.canManage && c.status === 'scheduled' && <Link href={`/classes/schedule?edit=${c.slug}`} className={buttonVariants({ variant: 'outline' })}>Edit or move</Link>}
           {c.canManage && ['live', 'ended'].includes(c.status) && <Link href={`/attendance?class=${c.id}`} className={buttonVariants({ variant: 'outline' })}>Attendance</Link>}
           {c.canManage && <ClassManage c={c} admin={me.role === 'admin'} />}
@@ -45,7 +46,6 @@ export default async function ClassPage({ params }: { params: Promise<{ id: stri
           </div>
         )}
         {c.instructor && <Panel className="flex items-center gap-4"><Avatar name={c.instructor.name} src={c.instructor.avatar} className="size-14" /><div><h2 className="text-[1.05rem]">{c.instructor.name}</h2><p className="text-muted">{c.instructor.bio || 'Instructor'}</p></div></Panel>}
-        {c.canManage && open && c.guestsAllowed && <GuestLinks id={c.id} />}
       </div>
     </Shell>
   );

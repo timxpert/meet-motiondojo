@@ -27,7 +27,7 @@ const routes = {
   one: await import('../src/app/api/classes/[id]/route'),
   enter: await import('../src/app/api/classes/[id]/enter/route'),
   chat: await import('../src/app/api/classes/[id]/chat/route'),
-  invites: await import('../src/app/api/classes/[id]/invites/route'),
+  share: await import('../src/app/api/classes/[id]/share/route'),
   frame: await import('../src/app/api/classes/[id]/frame/route'),
   guest: await import('../src/app/api/guest/route'),
   recorder: await import('../src/app/api/recorder/route'),
@@ -151,9 +151,10 @@ test('a class from start to finish', async () => {
 test('a guest gets into one class, after the instructor lets them in', async () => {
   const c = await schedule();
   await tell(teacher, c.id, { type: 'start' });
-  assert.equal((await student.send(routes.invites.POST, { label: 'x' }, { id: c.id })).status, 403);
-  const { link } = (await teacher.send(routes.invites.POST, { label: 'Tola', hours: 2 }, { id: c.id })).json as { link: string };
-  const token = link.split('/').pop()!;
+  assert.equal((await student.send(routes.share.POST, {}, { id: c.id })).status, 403);
+  const link = async () => ((await teacher.send(routes.share.POST, {}, { id: c.id })).json as { link: string }).link;
+  const token = (await link()).split('/').pop()!;
+  assert.equal((await link()).split('/').pop(), token); // one class, one link
   assert.equal(await sql(`select count(*) from meet_invites where token_hash = '${token}'`), '0'); // only a hash is kept
   const g = new Browser();
   assert.equal((await g.send(routes.guest.POST, { token, name: 'Tola' })).status, 200);

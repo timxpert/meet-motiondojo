@@ -1,17 +1,15 @@
 'use client';
 import { Check, Copy, Trash2 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 import { api } from '@/lib/request';
 import type { ClassFull } from '@/lib/types';
-import { Panel } from './ui/bits';
 import { Button } from './ui/button';
 import { Confirm } from './ui/dialog';
-import { Field, Input, Problem } from './ui/form';
-import { When } from './when';
+import { Input, Problem } from './ui/form';
 
-/** Makes a class that starts now and goes straight to its room */
-export function StartInstant() {
+/** Starts a class on the spot and goes straight into its room */
+export function StartNow({ name }: { name: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const go = async () => {
@@ -19,16 +17,47 @@ export function StartInstant() {
     setError('');
     try {
       const c = await api<{ slug: string }>('classes', 'POST', {
-        instant: true, title: 'Instant class', description: '', startsAt: new Date().toISOString(), durationMin: 60, audience: 'all',
-        waitingRoom: false, guestsAllowed: true, recordingEnabled: true,
+        instant: true, title: `${name}’s class`, startsAt: new Date().toISOString(), durationMin: 60, audience: 'all', waitingRoom: false, guestsAllowed: true, recordingEnabled: true,
       });
-      location.href = `/room/${c.slug}`;
+      location.href = `/room/${c.slug}?start=1`;
     } catch (e) {
       setError((e as Error).message);
       setBusy(false);
     }
   };
-  return <><Button onClick={go} disabled={busy}>{busy ? 'Opening…' : 'Start an instant class'}</Button><Problem>{error}</Problem></>;
+  return <><Button size="lg" onClick={go} disabled={busy}>{busy ? 'Starting…' : 'New class'}</Button><Problem className="order-last w-full">{error}</Problem></>;
+}
+
+/** Takes a pasted link, or just the last part of one */
+export function JoinBox() {
+  const [text, setText] = useState('');
+  const go = () => {
+    const path = /\/(?:room|join|classes)\/([\w-]+)/.exec(text);
+    const kind = /\/join\//.test(text) ? 'join' : 'room';
+    location.href = `/${kind}/${encodeURIComponent(path?.[1] ?? text.trim().toLowerCase().replace(/\s+/g, '-'))}`;
+  };
+  return (
+    <form className="flex w-full gap-2 sm:w-auto" onSubmit={(e) => { e.preventDefault(); go(); }}>
+      <Input className="h-13 sm:w-72" value={text} onChange={(e) => setText(e.target.value)} placeholder="Enter a class link" aria-label="Class link" />
+      <Button type="submit" variant="ghost" size="lg" disabled={!text.trim()}>Join</Button>
+    </form>
+  );
+}
+
+/** One link for everyone: students go straight in, anyone else asks to join */
+export function CopyLink({ id }: { id: string }) {
+  const [copied, setCopied] = useState(false);
+  const [error, setError] = useState('');
+  const go = async () => {
+    try {
+      const { link } = await api<{ link: string }>(`classes/${id}/share`, 'POST', {});
+      await navigator.clipboard.writeText(link);
+      setCopied(true);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  };
+  return <><Button variant="outline" onClick={go}>{copied ? <Check /> : <Copy />}{copied ? 'Link copied' : 'Copy link'}</Button><Problem className="order-last w-full">{error}</Problem></>;
 }
 
 export function ClassManage({ c, admin }: { c: ClassFull; admin: boolean }) {
@@ -61,56 +90,5 @@ export function ClassManage({ c, admin }: { c: ClassFull; admin: boolean }) {
         title={ask === 'delete' ? 'Delete this class?' : 'Cancel this class?'} action={ask === 'delete' ? 'Delete class' : 'Cancel class'}
         body={ask === 'delete' ? 'Its recordings, chat and attendance are deleted too. This can’t be undone.' : 'Students are told and guest links stop working. A cancelled class can’t be reopened.'} />
     </>
-  );
-}
-
-type Invite = { id: string; label: string; email: string; uses: number; maxUses: number; expiresAt: string; active: boolean };
-export function GuestLinks({ id }: { id: string }) {
-  const [list, setList] = useState<Invite[]>([]);
-  const [link, setLink] = useState('');
-  const [copied, setCopied] = useState(false);
-  const [error, setError] = useState('');
-  const load = useCallback(() => api<Invite[]>(`classes/${id}/invites`).then(setList, (e) => setError((e as Error).message)), [id]);
-  useEffect(() => void load(), [load]);
-  const make = async (form: FormData) => {
-    setError('');
-    try {
-      const r = await api<{ link: string }>(`classes/${id}/invites`, 'POST', { label: form.get('label'), email: form.get('email') || null, hours: 6, maxUses: Number(form.get('uses')) });
-      setLink(r.link);
-      setCopied(false);
-      void load();
-    } catch (e) {
-      setError((e as Error).message);
-    }
-  };
-  const copy = () => navigator.clipboard?.writeText(link).then(() => setCopied(true));
-  return (
-    <Panel>
-      <h2 className="mb-1">Guests</h2>
-      <p className="mb-5 text-muted">For people without a Motion Dojo account. A link opens this class only and stops working 6 hours after the start time. You let each guest in.</p>
-      <form className="grid items-end gap-3 sm:grid-cols-[1fr_1fr_110px_auto]" onSubmit={(e) => { e.preventDefault(); void make(new FormData(e.currentTarget)); }}>
-        <Field label="Name or note"><Input name="label" maxLength={80} placeholder="Tola, guest speaker" /></Field>
-        <Field label="Email (optional)"><Input name="email" type="email" placeholder="Sends them the link" /></Field>
-        <Field label="People"><Input name="uses" type="number" min={1} max={50} defaultValue={1} /></Field>
-        <Button type="submit">Make link</Button>
-      </form>
-      <Problem className="mt-3">{error}</Problem>
-      {link && (
-        <div className="mt-4 rounded-control bg-tint p-3.5">
-          <p className="mb-2 text-sm font-semibold">Copy it now. It’s shown once.</p>
-          <div className="flex gap-2"><Input readOnly value={link} aria-label="Guest link" onFocus={(e) => e.target.select()} /><Button onClick={copy}>{copied ? <Check /> : <Copy />}{copied ? 'Copied' : 'Copy'}</Button></div>
-        </div>
-      )}
-      {list.length > 0 && (
-        <ul className="mt-5 divide-y divide-line">
-          {list.map((i) => (
-            <li key={i.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
-              <span><span className="block font-medium">{i.label || i.email || 'Guest link'}</span><span className="block text-sm text-muted">Used {i.uses} of {i.maxUses}. {i.active ? <>Works until <When iso={i.expiresAt} as="short" /></> : 'No longer works'}</span></span>
-              {i.active && <Button variant="outline" size="sm" onClick={() => api(`classes/${id}/invites`, 'DELETE', { invite: i.id }).then(load, (e) => setError((e as Error).message))}>Turn off</Button>}
-            </li>
-          ))}
-        </ul>
-      )}
-    </Panel>
   );
 }

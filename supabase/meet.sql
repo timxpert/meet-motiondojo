@@ -53,10 +53,10 @@ create table if not exists public.meet_classes (
   starts_at         timestamptz not null,
   duration_min      int not null check (duration_min between 10 and 480),
   phase             smallint check (phase between 1 and 4),
-  lesson_id         uuid references public.lessons (id) on delete set null,
   audience          text not null default 'all' check (audience in ('all', 'phases', 'selected')),
   audience_phases   smallint[] not null default '{}',
   waiting_room      boolean not null default false,
+  instant           boolean not null default false,        -- started on the spot: shared by link, nobody is alerted
   guests_allowed    boolean not null default true,
   recording_enabled boolean not null default true,
   objectives        text[] not null default '{}' check (cardinality(objectives) <= 12),
@@ -73,6 +73,8 @@ create table if not exists public.meet_classes (
   created_at        timestamptz not null default now(),
   updated_at        timestamptz not null default now()
 );
+alter table public.meet_classes add column if not exists instant boolean not null default false;
+alter table public.meet_classes drop column if exists lesson_id;
 create index if not exists meet_classes_when on public.meet_classes (status, starts_at);
 create index if not exists meet_classes_teacher on public.meet_classes (instructor_id, starts_at desc);
 
@@ -83,20 +85,18 @@ create table if not exists public.meet_class_students (
 );
 create index if not exists meet_class_students_user on public.meet_class_students (user_id);
 
--- Guest links. Only a hash of the link is kept, so a leaked backup opens nothing.
+-- A class's joining link, for people without an account. Only a hash of it is
+-- kept, so a leaked backup opens nothing.
 create table if not exists public.meet_invites (
   id         uuid primary key default gen_random_uuid(),
   class_id   uuid not null references public.meet_classes (id) on delete cascade,
   token_hash text not null unique,
-  label      text not null default '' check (char_length(label) <= 80),
-  email      text not null default '',
-  max_uses   int not null default 1 check (max_uses between 1 and 50),
-  uses       int not null default 0,
   expires_at timestamptz not null,
   revoked_at timestamptz,
   created_by uuid references public.profiles (id) on delete set null,
   created_at timestamptz not null default now()
 );
+alter table public.meet_invites drop column if exists label, drop column if exists email, drop column if exists max_uses, drop column if exists uses;
 create index if not exists meet_invites_class on public.meet_invites (class_id, created_at desc);
 
 -- Someone who asked to enter a class. Not attendance: see meet_attendance.
@@ -358,7 +358,7 @@ language sql stable security definer set search_path = public as $$
     'id', c.id, 'slug', c.slug, 'title', c.title, 'description', c.description, 'startsAt', c.starts_at,
     'durationMin', c.duration_min, 'phase', c.phase, 'status', c.status, 'startedAt', c.started_at, 'endedAt', c.ended_at,
     'waitingRoom', c.waiting_room, 'recordingEnabled', c.recording_enabled,
-    'lesson', (select jsonb_build_object('id', l.id, 'title', l.title) from public.lessons l where l.id = c.lesson_id),
+    'instant', c.instant,
     'instructor', (select jsonb_build_object('id', p.id, 'name', p.name, 'avatar', p.avatar_url, 'bio', p.bio)
                    from public.profiles p where p.id = c.instructor_id))
 $$;
@@ -443,8 +443,8 @@ begin
   if d ->> 'audience' = 'selected' and jsonb_array_length(coalesce(d -> 'students', '[]')) = 0 then raise exception 'pick_students'; end if;
 
   if cid is null then
-    insert into public.meet_classes (slug, title, instructor_id, starts_at, duration_min, created_by, media, chat_open)
-    values (public.meet_slug(d ->> 'title'), d ->> 'title', teacher, (d ->> 'startsAt')::timestamptz, (d ->> 'durationMin')::int, actor,
+    insert into public.meet_classes (slug, title, instructor_id, starts_at, duration_min, created_by, instant, media, chat_open)
+    values (public.meet_slug(d ->> 'title'), d ->> 'title', teacher, (d ->> 'startsAt')::timestamptz, (d ->> 'durationMin')::int, actor, coalesce((d ->> 'instant')::boolean, false),
             jsonb_build_object('mic', cfg.student_mic, 'cam', cfg.student_cam, 'screen', cfg.student_screen), cfg.chat_open)
     returning * into c;
   else
@@ -454,7 +454,7 @@ begin
   update public.meet_classes set
     title = d ->> 'title', description = coalesce(d ->> 'description', ''), instructor_id = teacher,
     starts_at = (d ->> 'startsAt')::timestamptz, duration_min = (d ->> 'durationMin')::int,
-    phase = (d ->> 'phase')::smallint, lesson_id = nullif(d ->> 'lessonId', '')::uuid,
+    phase = (d ->> 'phase')::smallint,
     audience = coalesce(d ->> 'audience', 'all'),
     audience_phases = array(select jsonb_array_elements_text(coalesce(d -> 'audiencePhases', '[]'))::smallint),
     waiting_room = coalesce((d ->> 'waitingRoom')::boolean, false),
@@ -474,7 +474,7 @@ begin
   end if;
 
   if cid is null then
-    if not coalesce((d ->> 'instant')::boolean, false) then
+    if not c.instant then
       perform public.meet_notify_class(c.id, 'scheduled', 'New class: ' || c.title, public.meet_when(c.starts_at), '/classes/' || c.slug);
     end if;
     perform public.meet_log(actor, 'Scheduled a class', c.title);
@@ -550,7 +550,7 @@ begin
     'recordings', (select coalesce(jsonb_agg(jsonb_build_object('id', r.id, 'status', r.status, 'durationS', r.duration_s, 'error', case when manage then r.error end) order by r.requested_at), '[]')
                    from public.meet_recordings r where r.class_id = c.id and manage))
     || case when manage then jsonb_build_object(
-         'audience', c.audience, 'audiencePhases', c.audience_phases, 'guestsAllowed', c.guests_allowed, 'lessonId', c.lesson_id,
+         'audience', c.audience, 'audiencePhases', c.audience_phases, 'guestsAllowed', c.guests_allowed,
          'students', (select coalesce(jsonb_agg(jsonb_build_object('id', p.id, 'name', p.name) order by p.name), '[]')
                       from public.meet_class_students s join public.profiles p on p.id = s.user_id where s.class_id = c.id))
        else '{}'::jsonb end;
@@ -562,51 +562,28 @@ language plpgsql stable security definer set search_path = public as $$
 declare r text := public.meet_need(actor, 'admin', 'instructor');
 begin
   return jsonb_build_object(
-    'lessons', (select coalesce(jsonb_agg(jsonb_build_object('id', id, 'phase', phase, 'title', title) order by phase, position, created_at), '[]') from public.lessons),
     'instructors', (select coalesce(jsonb_agg(jsonb_build_object('id', id, 'name', name) order by name), '[]') from public.profiles
                     where (is_sensei or id in (select user_id from public.meet_roles)) and (r = 'admin' or id = actor)),
     'recordingDefault', (select recording_enabled from public.meet_settings where id = 1));
 end $$;
 
--- ---------------------------------------------------------- Guest links
+-- --------------------------------------------------------- Joining link
 
-create or replace function public.meet_invite_create(actor uuid, cid uuid, hash text, label text, email text, hours int, max_uses int, link text) returns jsonb
+drop function if exists public.meet_invite_create(uuid, uuid, text, text, text, int, int, text);
+drop function if exists public.meet_invite_list(uuid, uuid);
+drop function if exists public.meet_invite_revoke(uuid, uuid);
+
+-- Opens the class's link, or keeps it open longer. It stops working 6 hours
+-- after the start time, when the class ends, or when guests are switched off.
+create or replace function public.meet_share(actor uuid, cid uuid, hash text) returns void
 language plpgsql security definer set search_path = public as $$
-declare c public.meet_classes := public.meet_manage(actor, cid); i public.meet_invites;
+declare c public.meet_classes := public.meet_manage(actor, cid);
 begin
   if not c.guests_allowed then raise exception 'guests_off'; end if;
   if c.status not in ('scheduled', 'live') then raise exception 'class_over'; end if;
-  insert into public.meet_invites (class_id, token_hash, label, email, max_uses, expires_at, created_by)
-  values (cid, hash, coalesce(meet_invite_create.label, ''), coalesce(meet_invite_create.email, ''), meet_invite_create.max_uses,
-          -- counted from the class, so a link made a week early still opens on the day
-          greatest(now(), c.starts_at) + make_interval(hours => least(greatest(hours, 1), 72)), actor)
-  returning * into i;
-  if i.email <> '' then
-    insert into public.meet_deliveries (channel, email, payload)
-    values ('email', i.email, jsonb_build_object('title', 'You’re invited: ' || c.title,
-      'body', public.meet_when(c.starts_at) || '. Open the link and type your name. You don’t need an account.', 'url', link));
-  end if;
-  return jsonb_build_object('id', i.id, 'expiresAt', i.expires_at);
-end $$;
-
-create or replace function public.meet_invite_list(actor uuid, cid uuid) returns jsonb
-language plpgsql stable security definer set search_path = public as $$
-begin
-  perform public.meet_manage(actor, cid);
-  return (select coalesce(jsonb_agg(jsonb_build_object('id', id, 'label', label, 'email', email, 'uses', uses, 'maxUses', max_uses, 'expiresAt', expires_at,
-            'active', revoked_at is null and expires_at > now() and uses < max_uses) order by created_at desc), '[]')
-          from public.meet_invites where class_id = cid);
-end $$;
-
-create or replace function public.meet_invite_revoke(actor uuid, iid uuid) returns void
-language plpgsql security definer set search_path = public as $$
-declare cid uuid;
-begin
-  select class_id into cid from public.meet_invites where id = iid;
-  if not found then raise exception 'not_found'; end if;
-  perform public.meet_manage(actor, cid);
-  update public.meet_invites set revoked_at = now() where id = iid;
-  update public.meet_participants set admission = 'rejected' where invite_id = iid and admission = 'waiting';
+  insert into public.meet_invites (class_id, token_hash, expires_at, created_by)
+  values (cid, hash, greatest(now(), c.starts_at) + interval '6 hours', actor)
+  on conflict (token_hash) do update set expires_at = excluded.expires_at;
 end $$;
 
 create or replace function public.meet_invite_usable(i public.meet_invites, c public.meet_classes) returns boolean
@@ -622,19 +599,23 @@ begin
   select * into i from public.meet_invites where token_hash = hash;
   if not found then raise exception 'bad_invite'; end if;
   select * into c from public.meet_classes where id = i.class_id;
-  if not public.meet_invite_usable(i, c) or i.uses >= i.max_uses then raise exception 'bad_invite'; end if;
-  return jsonb_build_object('title', c.title, 'startsAt', c.starts_at, 'instructor', (select name from public.profiles where id = c.instructor_id));
+  if not public.meet_invite_usable(i, c) then raise exception 'bad_invite'; end if;
+  return jsonb_build_object('title', c.title, 'slug', c.slug, 'startsAt', c.starts_at, 'instructor', (select name from public.profiles where id = c.instructor_id));
 end $$;
+
+create or replace function public.meet_may_attend(actor uuid, ref text) returns boolean
+language sql stable security definer set search_path = public as $$
+  select coalesce((select public.meet_can_attend(actor, id) from public.meet_classes where slug = ref), false)
+$$;
 
 create or replace function public.meet_invite_accept(hash text, guest_name text) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare i public.meet_invites; c public.meet_classes; pid uuid;
 begin
-  select * into i from public.meet_invites where token_hash = hash for update;
+  select * into i from public.meet_invites where token_hash = hash;
   if not found then raise exception 'bad_invite'; end if;
   select * into c from public.meet_classes where id = i.class_id;
-  if not public.meet_invite_usable(i, c) or i.uses >= i.max_uses then raise exception 'bad_invite'; end if;
-  update public.meet_invites set uses = uses + 1 where id = i.id;
+  if not public.meet_invite_usable(i, c) then raise exception 'bad_invite'; end if;
   insert into public.meet_participants (class_id, invite_id, name, kind) values (c.id, i.id, left(btrim(guest_name), 60), 'guest') returning id into pid;
   return jsonb_build_object('participant', pid, 'slug', c.slug, 'expiresAt', i.expires_at);
 end $$;
@@ -642,14 +623,14 @@ end $$;
 -- ------------------------------------------------------- Entering a room
 
 -- The person asking, as a participant of this class. Members are found by
--- account; guests by the participant id in their signed cookie. Everything
+-- account; guests by the participant id in their signed cookie. A member whose
+-- account can't open this class can still be its guest. Everything
 -- done inside a classroom goes through here.
 create or replace function public.meet_whoami(actor uuid, guest uuid, cid uuid) returns public.meet_participants
 language plpgsql stable security definer set search_path = public as $$
 declare p public.meet_participants; c public.meet_classes; i public.meet_invites;
 begin
-  if actor is not null then
-    if not public.meet_can_attend(actor, cid) then raise exception 'not_found'; end if;
+  if actor is not null and public.meet_can_attend(actor, cid) then
     select * into p from public.meet_participants where class_id = cid and user_id = actor;
   elsif guest is not null then
     select * into p from public.meet_participants where id = guest and class_id = cid and kind = 'guest';
@@ -680,8 +661,8 @@ declare
 begin
   select * into c from public.meet_classes where id::text = ref or slug = ref;
   if not found then raise exception 'not_found'; end if;
+  if actor is not null and not public.meet_can_attend(actor, c.id) then actor := null; end if;
   if actor is not null then
-    if not public.meet_can_attend(actor, c.id) then raise exception 'not_found'; end if;
     host := public.meet_can_manage(actor, c.id);
     insert into public.meet_participants (class_id, user_id, name, kind, admission)
     select c.id, actor, pr.name, case when host then 'host' else 'student' end,
@@ -745,7 +726,7 @@ begin
     first := found;
   end if;
   if first then
-    perform public.meet_notify_class(cid, 'live', 'Live now: ' || c.title, 'Tap to join.', '/room/' || c.slug);
+    if not c.instant then perform public.meet_notify_class(cid, 'live', 'Live now: ' || c.title, 'Tap to join.', '/room/' || c.slug); end if;
     perform public.meet_log(actor, 'Started a class', c.title);
   end if;
   return jsonb_build_object('roomId', c.room_id, 'first', first, 'record', c.recording_enabled);
@@ -1208,18 +1189,11 @@ $$;
 
 create or replace function public.meet_dashboard(actor uuid) returns jsonb
 language plpgsql stable security definer set search_path = public as $$
-declare r text := public.meet_need(actor, 'admin', 'instructor', 'student'); own boolean := r = 'instructor';
+declare own boolean := public.meet_need(actor, 'admin', 'instructor', 'student') = 'instructor';
 begin
   return jsonb_build_object(
     'upcoming', public.meet_class_list(actor, 'upcoming', own, 1, 6) -> 'items',
-    'past', public.meet_class_list(actor, 'past', own, 1, 5) -> 'items')
-  || case r
-    when 'student' then jsonb_build_object('attendance', public.meet_attendance_list(actor, 1) -> 'items')
-    when 'instructor' then jsonb_build_object('stats', (
-      select jsonb_build_object('classes', count(distinct c.id), 'students', count(distinct a.user_id) filter (where a.kind = 'student'),
-        'attendances', count(a.participant_id) filter (where a.kind = 'student'), 'avgSeconds', coalesce(avg(a.seconds) filter (where a.kind = 'student'), 0)::int)
-      from public.meet_classes c left join public.meet_attended a on a.class_id = c.id where c.instructor_id = actor and c.status = 'ended'))
-    else public.meet_analytics(actor) || jsonb_build_object('recordings', public.meet_recording_list(actor, '{}', 1, 4) -> 'items') end;
+    'past', public.meet_class_list(actor, 'past', own, 1, 5) -> 'items');
 end $$;
 
 create or replace function public.meet_analytics(actor uuid) returns jsonb

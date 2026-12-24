@@ -25,7 +25,7 @@ export default async function RecordingPage({ params }: { params: Promise<{ id: 
     <Shell me={me}>
       <div className="mx-auto max-w-4xl space-y-6">
         {src ? <Player src={src} poster={withPictures([r])[0].thumbnail ?? null} id={r.id} title={c.title} /> : <Empty title={r.status === 'failed' ? 'This recording failed' : 'This recording isn’t ready yet'}>{r.status === 'failed' ? r.error : 'It’s still being saved.'}</Empty>}
-        <div><h1 className="mb-2">{c.title}</h1><p className="text-muted"><When iso={c.startsAt} />{r.durationS !== null && `, ${duration(r.durationS)}`}.{c.phase && ` ${phaseName(c.phase)}${c.lesson ? `, ${c.lesson.title}` : ''}.`}</p></div>
+        <div><h1 className="mb-2">{c.title}</h1><p className="text-muted"><When iso={c.startsAt} />{r.durationS !== null && `, ${duration(r.durationS)}`}.{c.phase && ` ${phaseName(c.phase)}.`}</p></div>
         <Downloads r={r} />
         {(r.prev || r.next) && <nav aria-label="Lessons" className="grid gap-3 sm:grid-cols-2">{r.prev ? <Link href={`/recordings/${r.prev.id}`} className={side}><ChevronLeft className="size-5 shrink-0" /><span className="truncate">Previous: {r.prev.title}</span></Link> : <span />}{r.next && <Link href={`/recordings/${r.next.id}`} className={`${side} justify-end`}><span className="truncate">Next: {r.next.title}</span><ChevronRight className="size-5 shrink-0" /></Link>}</nav>}
         {c.description && <Panel><h2 className="mb-2">About this class</h2><p className="max-w-[70ch] whitespace-pre-wrap">{c.description}</p></Panel>}

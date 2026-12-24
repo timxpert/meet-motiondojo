@@ -44,7 +44,6 @@ export const classInput = (b: Raw) => ({
   startsAt: date(b.startsAt),
   durationMin: int(b.durationMin, 10, 480),
   phase: optional(b.phase, (v) => int(v, 1, 4)),
-  lessonId: optional(b.lessonId, uuid),
   audience: oneOf(b.audience, 'all', 'phases', 'selected'),
   audiencePhases: list(b.audiencePhases, 4, (v) => int(v, 1, 4)),
   students: list(b.students, 500, uuid),

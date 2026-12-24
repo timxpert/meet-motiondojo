@@ -1,5 +1,5 @@
 'use client';
-import { ChevronLeft, ChevronRight, Hand, Maximize, MicOff, Minimize2, Expand, MonitorUp } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Hand, Maximize, MicOff, MonitorUp } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { Button } from '@/components/ui/button';
 import { Avatar } from '@/components/ui/bits';
@@ -47,11 +47,10 @@ const useWide = () => {
 };
 
 /** The presentation area. A shared screen always gets the most room. */
-export function Stage({ room, peers, layout, screenRef, bare }: { room: LiveRoom; peers: Peer[]; layout: 'speaker' | 'grid'; screenRef?: RefObject<HTMLVideoElement | null>; bare?: boolean }) {
+export function Stage({ room, peers, screenRef, bare }: { room: LiveRoom; peers: Peer[]; screenRef?: RefObject<HTMLVideoElement | null>; bare?: boolean }) {
   const box = useRef<HTMLDivElement>(null);
   const wide = useWide();
   const [page, setPage] = useState(0);
-  const [big, setBig] = useState(false);
   const [full, setFull] = useState(false);
   const talking = useRef<string | null>(null);
 
@@ -69,17 +68,18 @@ export function Stage({ room, peers, layout, screenRef, bare }: { room: LiveRoom
   }, []);
   const fullScreen = async () => {
     if (document.fullscreenElement) return document.exitFullscreen();
-    if (box.current?.requestFullscreen) return box.current.requestFullscreen().catch(() => setBig(true));
+    if (box.current?.requestFullscreen) return box.current.requestFullscreen().catch(() => {});
     // iPhones only allow the video itself to go full screen
     (box.current?.querySelector('video') as (HTMLVideoElement & { webkitEnterFullscreen?: () => void }) | null)?.webkitEnterFullscreen?.();
   };
 
   if (!focus) return <div className="grid flex-1 place-items-center p-6 text-center text-on-dark-muted">Nobody else is here yet.</div>;
 
-  const single = Boolean(sharer) || layout === 'speaker';
+  // A small class is a grid. A big one, a shared screen or a recording puts one picture first.
+  const single = Boolean(sharer) || bare || people.length > (wide ? 9 : 4);
   const others = single && !sharer ? people.filter((p) => p.id !== focus.id) : people;
   // Only the people on this page are drawn, so 100 students don't mean 100 videos
-  const perPage = single ? (wide ? 5 : 3) : wide ? 12 : 6;
+  const perPage = single ? (wide ? 5 : 3) : 9;
   const pages = Math.max(1, Math.ceil(others.length / perPage));
   const at = Math.min(page, pages - 1);
   const shown = others.slice(at * perPage, (at + 1) * perPage);
@@ -109,13 +109,10 @@ export function Stage({ room, peers, layout, screenRef, bare }: { room: LiveRoom
         {sharer ? <Video room={room} track={sharer.screen!} fit="contain" videoRef={screenRef} /> : <Tile room={room} peer={focus} large className="absolute inset-0" />}
         {sharer && <span className="absolute top-2.5 left-2.5 flex items-center gap-1.5 rounded-lg bg-ink/80 px-2.5 py-1 text-[13px] text-on-dark"><MonitorUp className="size-4" />{sharer.me ? 'You’re sharing your screen' : `${sharer.name}’s screen`}</span>}
         {!bare && (
-          <div className="absolute right-2.5 bottom-2.5 flex gap-1.5">
-            {!full && <Button variant="dark" size="icon" onClick={() => setBig(!big)} aria-label={big ? 'Show people' : 'Hide people'} title={big ? 'Show people' : 'Hide people'}>{big ? <Minimize2 /> : <Expand />}</Button>}
-            <Button variant="dark" size="icon" onClick={fullScreen} aria-label={full ? 'Leave full screen' : 'Full screen'} title={full ? 'Leave full screen' : 'Full screen'}><Maximize /></Button>
-          </div>
+          <Button variant="dark" size="icon" className="absolute right-2.5 bottom-2.5" onClick={fullScreen} aria-label={full ? 'Leave full screen' : 'Full screen'} title={full ? 'Leave full screen' : 'Full screen'}><Maximize /></Button>
         )}
       </div>
-      {!big && !full && shown.length > 0 && (
+      {!full && shown.length > 0 && (
         <div className={cn('flex shrink-0 flex-col gap-2.5', sharer && 'lg:w-52')}>
           <div className={cn('flex gap-2.5', sharer && 'lg:flex-1 lg:flex-col')}>
             {shown.map((p) => <Tile key={p.id} room={room} peer={p} className={cn('h-20 min-w-0 flex-1 sm:h-28', sharer && 'lg:h-auto lg:max-h-36')} />)}

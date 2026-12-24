@@ -26,7 +26,7 @@ export function Recorder({ classId, sealed }: { classId: string; sealed: string 
   const seen = live.peers.filter((p) => p.host || p.cam || p.screen || p.speaking);
   return (
     <div className="fixed inset-0 flex flex-col bg-ink text-on-dark">
-      {room && live.status !== 'idle' && <Stage room={room} peers={seen} layout="speaker" bare />}
+      {room && live.status !== 'idle' && <Stage room={room} peers={seen} bare />}
       <div className="flex h-11 items-center gap-2.5 px-4 pb-1.5">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/icon-192.png" alt="" className="size-6 rounded-md" />

@@ -29,18 +29,18 @@ Try these with the real services. They can't be tested without your keys.
 - [ ] Turn the phone's data off for 20 seconds: it reconnects
 - [ ] Turn everyone's microphone off, then on again
 - [ ] Send a chat message from each side
-- [ ] Let a guest in from a link
+- [ ] Copy the class link and open it on a phone that isn't signed in: type a name, ask to join, let them in
 - [ ] End the class: the recording becomes ready for an admin
 - [ ] Download the video and the audio: both save with the class name, and both play
 - [ ] A student and an instructor can't open Recordings
 - [ ] Attendance shows the right people and times
 - [ ] Connect still works as before
 
-Start class and Instant class alert every student who can join. For tests, schedule a class for "Students I pick".
+Starting a **scheduled** class alerts every student who can join. **New class** alerts nobody: you share its link.
 
 ## What it costs
 
-100ms bills per person per minute. At its list price of $0.004, 100 people for 90 minutes is about $36, and recording that class about $1.20 (prices checked December 2026). It includes 10,000 free minutes a month, roughly one such class. Admin, Analytics shows the running estimate, and Settings can block new classes past a monthly limit.
+100ms bills per person per minute. At its list price of $0.004, 100 people for 90 minutes is about $36, and recording that class about $1.20 (prices checked December 2026). It includes 10,000 free minutes a month, roughly one such class. Admin, then Analytics, shows the running estimate, and Settings can block new classes past a monthly limit.
 
 ## Recordings
 

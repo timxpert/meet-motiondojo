@@ -70,5 +70,5 @@ export function GuestForm({ token }: { token: string }) {
       setBusy(false);
     }
   };
-  return <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void go(); }}><Field label="Your name" hint="Everyone in the class sees this"><Input required maxLength={60} autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} /></Field><Problem>{error}</Problem><Button type="submit" size="lg" className="w-full" disabled={busy || !name.trim()}>{busy ? 'One moment…' : 'Continue as a guest'}</Button></form>;
+  return <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void go(); }}><Field label="Your name"><Input required maxLength={60} autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} /></Field><Problem>{error}</Problem><Button type="submit" size="lg" className="w-full" disabled={busy || !name.trim()}>{busy ? 'One moment…' : 'Ask to join'}</Button></form>;
 }

@@ -12,7 +12,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
      (RFC 8292) before it goes to Google/Apple/Mozilla's push service. */
 
 export type PushSub = { endpoint: string; p256dh: string; auth: string };
-type Keys = { publicKey: string; privateJwk: JsonWebKey };
+type Keys = { publicKey: string; privateJwk: crypto.JsonWebKey };
 
 const b64u = (b: Buffer) => b.toString('base64url');
 const fromB64u = (s: string) => Buffer.from(s, 'base64url');
@@ -25,7 +25,7 @@ export async function pushKeys(admin: SupabaseClient): Promise<Keys | null> {
   const { data, error } = await admin.from('push_keys').select('public_key, private_jwk').eq('id', 1).maybeSingle();
   if (error) return null; // push.sql not run yet
   if (data) {
-    const row = data as { public_key: string; private_jwk: JsonWebKey };
+    const row = data as { public_key: string; private_jwk: crypto.JsonWebKey };
     cached = { publicKey: row.public_key, privateJwk: row.private_jwk };
     return cached;
   }
@@ -37,7 +37,7 @@ export async function pushKeys(admin: SupabaseClient): Promise<Keys | null> {
   // first writer wins if two requests race
   await admin.from('push_keys').insert({ id: 1, public_key: keys.publicKey, private_jwk: keys.privateJwk });
   const { data: again } = await admin.from('push_keys').select('public_key, private_jwk').eq('id', 1).maybeSingle();
-  const row = again as { public_key: string; private_jwk: JsonWebKey } | null;
+  const row = again as { public_key: string; private_jwk: crypto.JsonWebKey } | null;
   cached = row ? { publicKey: row.public_key, privateJwk: row.private_jwk } : keys;
   return cached;
 }

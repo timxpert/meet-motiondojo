@@ -20,7 +20,7 @@ const ERRORS = {
   end_it_first: [409, 'End the class before deleting it.'],
   over_budget: [409, 'This month’s video minutes are used up. An admin can raise the limit in Settings.'],
   guests_off: [409, 'Guests are switched off for this class.'],
-  bad_invite: [410, 'This guest link has expired or was already used. Ask the instructor for a new one.'],
+  bad_invite: [410, 'This link doesn’t work any more. Ask the instructor for a new one.'],
   not_in_class: [403, 'Join the class first.'],
   chat_closed: [403, 'The instructor has paused the chat.'],
   cant_retry: [409, 'There’s no file to retry for this recording.'],

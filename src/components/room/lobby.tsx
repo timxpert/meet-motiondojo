@@ -52,7 +52,7 @@ export function Lobby({ entry, ready, busy, onStart, onReady, recording }: { ent
   const teacher = c.instructor?.name ?? 'The instructor';
   const waiting = entry.state !== 'in';
   const note = entry.state === 'full' ? 'The class is full. You’ll join as soon as someone leaves.'
-    : host && !entry.started ? 'Students get an alert and can join once you start.'
+    : host && !entry.started ? (c.instant ? 'People with the link can join once you start.' : 'Students get an alert and can join once you start.')
     : !entry.started ? `${teacher} hasn’t started the class yet.`
     : waiting ? `${teacher} will let you in.` : 'The class is live.';
 
