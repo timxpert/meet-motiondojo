@@ -47,7 +47,6 @@ export const classInput = (b: Raw) => ({
   audience: oneOf(b.audience, 'all', 'phases', 'selected'),
   audiencePhases: list(b.audiencePhases, 4, (v) => int(v, 1, 4)),
   students: list(b.students, 500, uuid),
-  waitingRoom: bool(b.waitingRoom),
   guestsAllowed: bool(b.guestsAllowed),
   objectives: list(b.objectives, 12, (v) => str(v, 200, 1)),
   resources: list(b.resources, 20, (v) => ({ title: str((v as Raw)?.title, 120, 1), url: link((v as Raw)?.url) })),

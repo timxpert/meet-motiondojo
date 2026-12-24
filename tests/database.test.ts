@@ -21,6 +21,12 @@ const live = async (actor: string, over = {}) => {
   return c;
 };
 const knock = (actor: string | null, ref: string, guest: string | null = null) => rpc<Knock>('meet_knock', { actor, guest, ref });
+/** Asks to join, and the instructor says yes */
+const letIn = async (actor: string, ref: string) => {
+  const { participant } = await knock(actor, ref);
+  await sql(`update meet_participants set admission = 'admitted' where id = '${participant}'`);
+  return knock(actor, ref);
+};
 let n = 0;
 const event = (c: Card, type: string, over = {}) => rpc<Record<string, unknown>>('meet_event', { e: { id: 'e' + ++n, type, room: 'room-' + c.id, at: new Date().toISOString(), ...over } });
 
@@ -86,12 +92,12 @@ test('a class for phase 2 is invisible to phase 1, in lists, pages and rooms', a
   assert.ok(!(await titles(s1)).includes('Phase two only'));
   assert.equal(await code(rpc('meet_class_get', { actor: s1, ref: c.slug })), 'not_found');
   assert.equal(await code(knock(s1, c.slug)), 'not_found');
-  assert.equal((await knock(s2, c.slug)).state, 'in');
+  assert.equal((await knock(s2, c.slug)).state, 'waiting');
 });
 
 test('a class for picked students opens only to them', async () => {
   const c = await live(ada, { audience: 'selected', students: [s1] });
-  assert.equal((await knock(s1, c.id)).state, 'in');
+  assert.equal((await knock(s1, c.id)).state, 'waiting');
   assert.equal(await code(knock(s2, c.id)), 'not_found');
   assert.equal(await code(schedule(ada, { audience: 'selected' })), 'pick_students');
 });
@@ -104,18 +110,22 @@ test('students wait until the instructor starts; the room id only exists once th
   await rpc('meet_set_room', { cid: c.id, room: 'r1' });
   const starts = await Promise.all([1, 2, 3].map(() => rpc<{ first: boolean }>('meet_class_start', { actor: ada, cid: c.id })));
   assert.equal(starts.filter((s) => s.first).length, 1);
-  assert.deepEqual([(await knock(s1, c.slug)).state, (await knock(s1, c.slug)).roomId], ['in', 'r1']);
+  const asking = await knock(s1, c.slug);
+  assert.deepEqual([asking.state, asking.roomId], ['waiting', null]); // started, but nobody has said yes
+  const inside = await letIn(s1, c.slug);
+  assert.deepEqual([inside.state, inside.roomId], ['in', 'r1']);
   assert.ok(!JSON.stringify(await rpc('meet_class_get', { actor: s1, ref: c.id })).includes('r1"'));
 });
 
-test('waiting room: let in, turn away, remove; a removed student stays out', async () => {
-  const c = await live(ada, { waitingRoom: true });
+test('nobody but the instructor walks in: let in, turn away, remove; a removed student stays out', async () => {
+  const c = await live(ada);
   const k = await knock(s1, c.id);
   assert.equal(k.state, 'waiting');
   assert.equal(await code(rpc('meet_decide', { actor: s1, cid: c.id, pid: k.participant, decision: 'admitted' })), 'not_allowed');
   assert.equal((await rpc<unknown[]>('meet_waiting', { actor: ada, cid: c.id })).length, 1);
   await rpc('meet_decide', { actor: ada, cid: c.id, pid: k.participant, decision: 'admitted' });
-  assert.equal((await knock(s1, c.id)).state, 'in');
+  assert.equal((await knock(s1, c.id)).state, 'in'); // and coming back later doesn't ask again
+  assert.equal((await rpc<unknown[]>('meet_waiting', { actor: ada, cid: c.id })).length, 0);
   await rpc('meet_decide', { actor: ada, cid: c.id, pid: k.participant, decision: 'removed' });
   assert.equal((await knock(s1, c.id)).state, 'removed');
   assert.equal((await event(c, 'joined', { person: k.participant, peer: 'sneaky', joinedAt: new Date().toISOString() })).removePeer, 'sneaky');
@@ -158,7 +168,7 @@ test('a student outside the audience can still come as a guest, but only when le
 test('an instant class alerts nobody', async () => {
   const c = await live(ada, { title: 'Quick one', instant: true, startsAt: new Date().toISOString() });
   assert.equal(await sql(`select count(*) from meet_notifications where title like '%Quick one%'`), '0');
-  assert.equal((await knock(s1, c.slug)).state, 'in');
+  assert.equal((await knock(s1, c.slug)).state, 'waiting'); // but it still asks who may come in
 });
 
 test('mic, camera and screen permissions: for everyone, then for one person, then everyone again', async () => {
@@ -181,6 +191,8 @@ test('chat stays in the class, and the instructor can pause it', async () => {
   const say = (a: string, body: string, kind = 'message') => rpc('meet_chat_post', { actor: a, guest: null, cid: c.id, body, kind });
   assert.equal(await code(say(s1, 'hi')), 'not_found'); // never entered
   await knock(s1, c.id);
+  assert.equal(await code(say(s1, 'hi')), 'not_in_class'); // still outside
+  await letIn(s1, c.id);
   assert.equal(await code(say(s1, 'hi')), 'ok');
   assert.equal(await code(say(s1, 'Listen up', 'announcement')), 'not_allowed');
   assert.equal(await code(say(ada, 'Welcome', 'announcement')), 'ok');
@@ -192,7 +204,7 @@ test('chat stays in the class, and the instructor can pause it', async () => {
 });
 
 test('people in a class show the name and photo they have in Connect right now', async () => {
-  const c = await live(ada, { waitingRoom: true });
+  const c = await live(ada);
   await knock(ada, c.id);
   const k = await knock(s1, c.id);
   type Faces = Record<string, { name: string; photo: string | null }>;
@@ -341,8 +353,8 @@ test('limits: requests per minute, seats in a room, and the monthly budget', asy
   await rpc('meet_settings_save', { actor: sensei, d: { max_participants: 2 } });
   const c = await live(ada);
   for (const [i, s] of [s2, await member({ name: 'Third', student: true })].entries())
-    await event(c, 'joined', { person: (await knock(s, c.id)).participant, peer: 'full' + i, joinedAt: new Date().toISOString() });
-  assert.equal((await knock(s1, c.id)).state, 'full');
+    await event(c, 'joined', { person: (await letIn(s, c.id)).participant, peer: 'full' + i, joinedAt: new Date().toISOString() });
+  assert.equal((await letIn(s1, c.id)).state, 'full');
   assert.equal((await knock(ada, c.id)).state, 'in');
   await rpc('meet_settings_save', { actor: sensei, d: { max_participants: 130, monthly_minutes: 0, block_over_budget: true } });
   assert.equal(await code(live(ada)), 'over_budget');

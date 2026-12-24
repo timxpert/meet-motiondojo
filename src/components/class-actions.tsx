@@ -16,7 +16,7 @@ export function StartNow() {
   const [open, setOpen] = useState(false);
   const go = async (topic: string) => {
     const c = await api<{ slug: string }>('classes', 'POST', {
-      instant: true, title: topic || UNNAMED, startsAt: new Date().toISOString(), durationMin: 60, audience: 'all', waitingRoom: false, guestsAllowed: true,
+      instant: true, title: topic || UNNAMED, startsAt: new Date().toISOString(), durationMin: 60, audience: 'all', guestsAllowed: true,
     });
     location.href = `/room/${c.slug}?start=1`;
   };

@@ -46,12 +46,10 @@ if actor is not null then
 host := public.meet_can_manage(actor, c.id);
 insert into public.meet_participants (class_id, user_id, name, kind, admission)
 select c.id, actor, pr.name, case when host then 'host' else 'student' end,
-case when host or not c.waiting_room then 'admitted' else 'waiting' end
+case when host then 'admitted' else 'waiting' end
 from public.profiles pr where pr.id = actor
 on conflict (class_id, user_id) do update set last_seen_at = now(), name = excluded.name, kind = excluded.kind,
-admission = case when excluded.kind = 'host' then 'admitted'
-when meet_participants.admission = 'waiting' and excluded.admission = 'admitted' then 'admitted'
-else meet_participants.admission end;
+admission = case when excluded.kind = 'host' then 'admitted' else meet_participants.admission end;
 end if;
 p := public.meet_whoami(actor, guest, c.id);
 if actor is null then update public.meet_participants set last_seen_at = now() where id = p.id; end if;

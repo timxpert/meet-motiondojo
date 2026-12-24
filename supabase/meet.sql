@@ -55,7 +55,7 @@ create table if not exists public.meet_classes (
   phase             smallint check (phase between 1 and 4),
   audience          text not null default 'all' check (audience in ('all', 'phases', 'selected')),
   audience_phases   smallint[] not null default '{}',
-  waiting_room      boolean not null default false,
+  waiting_room      boolean not null default false, -- no longer read: everyone but the instructor waits to be let in
   instant           boolean not null default false,        -- started on the spot: shared by link, nobody is alerted
   guests_allowed    boolean not null default true,
   recording_enabled boolean not null default true, -- no longer used
@@ -357,7 +357,7 @@ language sql stable security definer set search_path = public as $$
   select jsonb_build_object(
     'id', c.id, 'slug', c.slug, 'title', c.title, 'description', c.description, 'startsAt', c.starts_at,
     'durationMin', c.duration_min, 'phase', c.phase, 'status', c.status, 'startedAt', c.started_at, 'endedAt', c.ended_at,
-    'waitingRoom', c.waiting_room, 'recorded', exists (select 1 from public.meet_recordings r where r.class_id = c.id and r.status in ('processing', 'ready')),
+    'recorded', exists (select 1 from public.meet_recordings r where r.class_id = c.id and r.status in ('processing', 'ready')),
     'instant', c.instant,
     'instructor', (select jsonb_build_object('id', p.id, 'name', p.name, 'avatar', p.avatar_url, 'bio', p.bio)
                    from public.profiles p where p.id = c.instructor_id))
@@ -457,7 +457,6 @@ begin
     phase = (d ->> 'phase')::smallint,
     audience = coalesce(d ->> 'audience', 'all'),
     audience_phases = array(select jsonb_array_elements_text(coalesce(d -> 'audiencePhases', '[]'))::smallint),
-    waiting_room = coalesce((d ->> 'waitingRoom')::boolean, false),
     guests_allowed = coalesce((d ->> 'guestsAllowed')::boolean, true),
     objectives = array(select jsonb_array_elements_text(coalesce(d -> 'objectives', '[]'))),
     resources = coalesce(d -> 'resources', '[]'),
@@ -691,12 +690,10 @@ begin
     host := public.meet_can_manage(actor, c.id);
     insert into public.meet_participants (class_id, user_id, name, kind, admission)
     select c.id, actor, pr.name, case when host then 'host' else 'student' end,
-           case when host or not c.waiting_room then 'admitted' else 'waiting' end
+           case when host then 'admitted' else 'waiting' end
     from public.profiles pr where pr.id = actor
     on conflict (class_id, user_id) do update set last_seen_at = now(), name = excluded.name, kind = excluded.kind,
-      admission = case when excluded.kind = 'host' then 'admitted'
-                       when meet_participants.admission = 'waiting' and excluded.admission = 'admitted' then 'admitted'
-                       else meet_participants.admission end;
+      admission = case when excluded.kind = 'host' then 'admitted' else meet_participants.admission end;
   end if;
   p := public.meet_whoami(actor, guest, c.id);
   if actor is null then update public.meet_participants set last_seen_at = now() where id = p.id; end if;

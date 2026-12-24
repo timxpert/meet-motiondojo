@@ -46,7 +46,7 @@ export function ScheduleForm({ options, me, edit }: { options: FormOptions; me: 
   const [phases, setPhases] = useState<number[]>(edit?.audiencePhases ?? []);
   const [students, setStudents] = useState<Person[]>(edit?.students ?? []);
   const [resources, setResources] = useState<Resource[]>(edit?.resources ?? []);
-  const [on, setOn] = useState({ waitingRoom: edit?.waitingRoom ?? false, guestsAllowed: edit?.guestsAllowed ?? true });
+  const [on, setOn] = useState({ guestsAllowed: edit?.guestsAllowed ?? true });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   // Dates are typed in the instructor's own time zone, which only the browser knows
@@ -110,8 +110,7 @@ export function ScheduleForm({ options, me, edit }: { options: FormOptions; me: 
           <Button variant="outline" size="sm" className="mt-2.5" onClick={() => setResources([...resources, { title: '', url: '' }])}><Plus />Add a link</Button>
         </div>
           <div>
-            <Switch label="Admit students one by one" checked={on.waitingRoom} onChange={(v) => setOn({ ...on, waitingRoom: v })} />
-            <Switch label="Guests" checked={on.guestsAllowed} onChange={(v) => setOn({ ...on, guestsAllowed: v })} />
+            <Switch label="Guests" checked={on.guestsAllowed} onChange={(v) => setOn({ guestsAllowed: v })} />
           </div>
         </div>
       </details>

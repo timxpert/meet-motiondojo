@@ -64,9 +64,14 @@ const studentId = await member({ name: 'Sam', student: true, phase: 2 });
 const teacher = await Browser.as(teacherId);
 const student = await Browser.as(studentId);
 const admin = await Browser.as(await member({ name: 'Grand Sensei', sensei: true }));
-const form = (over = {}) => ({ ...aClass(), description: '', audiencePhases: [], students: [], waitingRoom: false, guestsAllowed: true, objectives: [], resources: [], ...over });
+const form = (over = {}) => ({ ...aClass(), description: '', audiencePhases: [], students: [], guestsAllowed: true, objectives: [], resources: [], ...over });
 const schedule = async (over = {}) => (await teacher.send(routes.classes.POST, form(over))).json as { id: string; slug: string };
 const tell = (b: Browser, id: string, body: object) => b.send(routes.one.POST, body, { id });
+/** Asks to join, then the instructor lets them in */
+const letIn = async (b: Browser, id: string) => {
+  const { participant } = (await b.send(routes.enter.POST, {}, { id })).json;
+  await tell(teacher, id, { type: 'decide', participant, decision: 'admitted' });
+};
 const hook = (e: object) => new Browser().send(routes.hook.POST, { id: crypto.randomUUID(), at: new Date().toISOString(), ...e }, { origin: null });
 
 test('member ID sign-in: right pair works, wrong ones and repeated guesses do not', async () => {
@@ -111,6 +116,9 @@ test('a class from start to finish', async () => {
   const t = await teacher.send(routes.enter.POST, {}, { id: c.slug });
   assert.match(t.json.token, /\|host$/);
   assert.equal(t.json.roomId, undefined);
+  s = await student.send(routes.enter.POST, {}, { id: c.slug });
+  assert.deepEqual([s.json.state, s.json.token], ['waiting', null]); // no pass until the instructor says yes
+  await letIn(student, c.id);
   s = await student.send(routes.enter.POST, {}, { id: c.slug });
   assert.match(s.json.token, /\|m110$/); // mic and camera, no screen
 
@@ -183,6 +191,7 @@ test('coming back closes the connection a crashed app left behind, and nobody el
   const c = await schedule();
   await tell(teacher, c.id, { type: 'start' });
   const enter = async (b: Browser, body = {}) => (await b.send(routes.enter.POST, body, { id: c.id })).json;
+  await letIn(student, c.id);
   const [ada, sam] = [await enter(teacher), await enter(student)];
   const joined = (person: string, peer: string) => hook({ type: 'joined', room: 'room-' + c.id, person, peer, joinedAt: new Date().toISOString() });
   await joined(ada.participant, 'ada-old');

@@ -33,7 +33,7 @@ duration_min      int not null check (duration_min between 10 and 480),
 phase             smallint check (phase between 1 and 4),
 audience          text not null default 'all' check (audience in ('all', 'phases', 'selected')),
 audience_phases   smallint[] not null default '{}',
-waiting_room      boolean not null default false,
+waiting_room      boolean not null default false, -- no longer read: everyone but the instructor waits to be let in
 instant           boolean not null default false,        -- started on the spot: shared by link, nobody is alerted
 guests_allowed    boolean not null default true,
 recording_enabled boolean not null default true, -- no longer used

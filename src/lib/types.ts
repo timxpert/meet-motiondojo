@@ -2,7 +2,7 @@ export type ClassStatus = 'scheduled' | 'live' | 'ended' | 'cancelled';
 export type Person = { id: string; name: string; avatar?: string | null; bio?: string };
 export type ClassCard = {
   id: string; slug: string; title: string; description: string; startsAt: string; durationMin: number; phase: number | null;
-  status: ClassStatus; startedAt: string | null; endedAt: string | null; waitingRoom: boolean; recorded: boolean;
+  status: ClassStatus; startedAt: string | null; endedAt: string | null; recorded: boolean;
   instant: boolean; instructor: Person | null;
 };
 export type RecordingStatus = 'requested' | 'recording' | 'processing' | 'ready' | 'failed';

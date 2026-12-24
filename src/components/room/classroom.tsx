@@ -3,6 +3,7 @@ import { Circle, Hand, MessageSquare, Mic, MicOff, MonitorUp, MonitorX, Pencil, 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
+import { chime, doorbell } from '@/lib/bell';
 import { cn } from '@/lib/cn';
 import { duration } from '@/lib/format';
 import { askForPhoneScreen, inOldPhoneApp, inPhoneApp, keepInClass, onAppStopped, stopPhoneScreen } from '@/lib/phone-app';
@@ -229,11 +230,15 @@ export function Classroom({ slug, initial, guestsAllowed, startNow }: { slug: st
     }
   }, [live.status, left, join, attempt, stopClock]);
 
-  const look = useCallback(() => api<typeof desk>(`classes/${id}/desk`).then(setDesk, () => {}), [id]);
+  const bell = useRef(doorbell(chime));
+  const look = useCallback(() => api<typeof desk>(`classes/${id}/desk`).then((d) => {
+    setDesk(d);
+    bell.current(d.waiting.map((w) => w.id));
+  }, () => {}), [id]);
   useEffect(() => {
     if (!host || !here) return;
     void look();
-    const t = setInterval(look, 5000);
+    const t = setInterval(look, 3000);
     return () => clearInterval(t);
   }, [host, here, look]);
 
