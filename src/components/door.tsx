@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-/** The pages before you're inside: signing in, and guest links */
+/** The pages before you're inside: signing in, and joining by link */
 export const Door = ({ title, lead, children }: { title: string; lead?: ReactNode; children: ReactNode }) => (
   <main className="grid min-h-dvh lg:grid-cols-2">
     <div className="on-dark flex flex-col justify-between gap-8 bg-ink p-6 text-on-dark sm:p-10">

@@ -88,7 +88,7 @@ export function ClassManage({ c, admin }: { c: ClassFull; admin: boolean }) {
       <Problem className="w-full">{error}</Problem>
       <Confirm open={ask !== null} onClose={() => setAsk(null)} busy={busy} onConfirm={go}
         title={ask === 'delete' ? 'Delete this class?' : 'Cancel this class?'} action={ask === 'delete' ? 'Delete class' : 'Cancel class'}
-        body={ask === 'delete' ? 'Its recordings, chat and attendance are deleted too. This can’t be undone.' : 'Students are told and guest links stop working. A cancelled class can’t be reopened.'} />
+        body={ask === 'delete' ? 'Its recordings, chat and attendance are deleted too. This can’t be undone.' : 'Students are told and the class link stops working. A cancelled class can’t be reopened.'} />
     </>
   );
 }
