@@ -25,9 +25,10 @@ for n in re.findall(r'<node [^>]*>',open('u.xml',encoding='utf8').read()):
 shot() { adb exec-out screencap -p > "$1.png"; }
 adb shell am start -W -n com.motiondojo.meet/.MainActivity
 sleep 14; shot 1-open
-tap 'Share now'; sleep 3; shot 2-question
+tap 'Allow|ALLOW'; sleep 2; adb shell dumpsys deviceidle whitelist | grep motiondojo > battery.txt; tap 'Share now'; sleep 3; shot 2-question
 tap 'Start now|Start|Share screen|Next'; sleep 10; shot 3-sharing
 adb shell dumpsys activity services com.motiondojo.meet > services.txt
+mark 'small'; adb shell input keyevent HOME; sleep 8; adb shell dumpsys activity activities | grep -iE 'pinned|PictureInPicture' > small.txt; adb shell dumpsys activity processes | grep -iE 'motiondojo|sandboxed' > ranks.txt; shot 3-small
 mark 'other app'; adb shell am start -W -a android.settings.SETTINGS; sleep 20
 adb shell dumpsys audio | grep -iE 'silenced|session' | grep -i 'motiondojo\|silenced' > mic-other.txt
 mark 'on its side'; adb shell settings put system user_rotation 1; sleep 8; adb shell settings put system user_rotation 0; sleep 3
@@ -40,5 +41,5 @@ mark 'home'; adb shell input keyevent HOME; sleep 1; adb shell cmd statusbar exp
 mark 'leaving'; tap 'Leave|LEAVE'; sleep 6
 adb shell dumpsys activity services com.motiondojo.meet > after.txt
 adb logcat -d > logcat.txt
-cat page.log; tail -n 12 mic-*.txt; grep -E 'types=|AllowWhileInUse|isForeground' services.txt; grep -E "FATAL|AndroidRuntime|Meet  " logcat.txt | head -40
+cat page.log battery.txt small.txt ranks.txt; tail -n 12 mic-*.txt; grep -E 'types=|AllowWhileInUse|isForeground' services.txt; grep -E "FATAL|AndroidRuntime|Meet  " logcat.txt | head -40
 python3 android/test/check.py

@@ -1,5 +1,5 @@
 'use client';
-import { ChevronLeft, ChevronRight, Hand, Maximize, MicOff, MonitorUp } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Hand, Maximize, Mic, MicOff, MonitorUp } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
 import { Button } from '@/components/ui/button';
 import { Avatar } from '@/components/ui/bits';
@@ -140,6 +140,22 @@ export function Stage({ room, peers, screenRef, bare }: { room: LiveRoom; peers:
           {turn}
         </div>
       )}
+    </div>
+  );
+}
+
+/** The small floating window over other apps: one picture and no buttons. Your own shared screen isn't drawn, or it would show itself. */
+export function Small({ room, peers, title, back, waiting }: { room: LiveRoom; peers: Peer[]; title: string; back: boolean; waiting: number }) {
+  const me = peers.find((p) => p.me);
+  const others = [...peers].filter((p) => !p.me).sort(byInterest);
+  const sharer = others.find((p) => p.screen);
+  const face = me?.screen ? undefined : others.find((p) => p.cam);
+  return (
+    <div className="on-dark fixed inset-0 grid place-items-center overflow-hidden bg-ink text-center text-on-dark">
+      {sharer ? <Video key={sharer.screen} room={room} track={sharer.screen!} fit="contain" /> : face ? <Video key={face.cam} room={room} track={face.cam!} fit="face" /> : <p className="line-clamp-2 px-3 font-semibold break-words">{title}</p>}
+      <span role="status" className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-1.5 bg-ink/80 px-2 py-1 text-xs">
+        {!back ? 'Reconnecting…' : waiting ? `${waiting} waiting to join` : <>{me?.mic ? <Mic className="size-3.5" /> : <MicOff className="size-3.5" />}{me?.screen ? 'Sharing' : me?.mic ? 'Mic on' : 'Mic off'}</>}
+      </span>
     </div>
   );
 }

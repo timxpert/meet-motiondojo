@@ -5,7 +5,7 @@ import { appendFileSync, readFileSync } from 'node:fs';
 import { stripTypeScriptTypes } from 'node:module';
 const phoneApp = stripTypeScriptTypes(readFileSync(new URL('../../src/lib/phone-app.ts', import.meta.url), 'utf8'));
 const html = `<!doctype html><meta name=viewport content="width=device-width"><body style="background:#fff"><h1>Test class</h1><button id=go style="font-size:40px;width:100%;height:300px">Share now</button><script type=module>
-import { askForPhoneScreen, inPhoneApp, keepInClass, onAppStopped } from '/phone-app.js';
+import { askForPhoneScreen, inPhoneApp, isSmall, keepInClass, onAppStopped, onBehind, phoneInfo, watchPhoneScreen } from '/phone-app.js';
 const log = (x) => fetch('/log', { method: 'POST', body: x });
 const real = createImageBitmap;
 let size = '', light = 0, pictures = 0;
@@ -39,6 +39,7 @@ try {
   voice = await call(s.getAudioTracks()[0], s);
   face = await call(s.getVideoTracks()[0], s);
 } catch (e) { await log('devices failed ' + e); }
+watchPhoneScreen(() => log(isSmall() ? 'small' : 'full')); onBehind((b) => log(b ? 'behind' : 'front')); setTimeout(() => log('phone ' + phoneInfo()), 4000);
 keepInClass(true, () => { log('left'); keepInClass(false); });
 go.onclick = async () => {
   await log('asked');

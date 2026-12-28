@@ -14,6 +14,7 @@ import android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA
 import android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
 import android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
 import android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.PowerManager
 import android.util.Log
@@ -23,6 +24,7 @@ import androidx.core.content.IntentCompat
 class ClassService : Service() {
     private var screen: ScreenShare? = null
     private lateinit var awake: PowerManager.WakeLock
+    private lateinit var wifi: WifiManager.WifiLock
 
     override fun onBind(i: Intent?) = null
 
@@ -30,6 +32,9 @@ class ClassService : Service() {
     override fun onCreate() {
         now = this
         awake = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "meet:class").apply { acquire() }
+        // Without this, Wi-Fi may doze when the screen goes off
+        @Suppress("DEPRECATION")
+        wifi = applicationContext.getSystemService(WifiManager::class.java).createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "meet:class").apply { acquire() }
     }
 
     override fun onStartCommand(i: Intent?, flags: Int, id: Int): Int {
@@ -54,6 +59,7 @@ class ClassService : Service() {
                 page.tell("ended")
             }
             page.tell("sharing")
+            page.shapeChanged()
         } catch (e: Exception) {
             Log.e("Meet", "screen share", e)
             stopScreen()
@@ -64,6 +70,7 @@ class ClassService : Service() {
     private fun stopScreen() {
         screen?.stop()
         screen = null
+        ClassPage.now?.shapeChanged()
         // Only the words change. Asking for the service again from behind another app could cost the microphone.
         getSystemService(NotificationManager::class.java).notify(NOTE, note(false))
     }
@@ -100,6 +107,7 @@ class ClassService : Service() {
     override fun onDestroy() {
         screen?.stop()
         awake.release()
+        wifi.release()
         now = null
     }
 
@@ -108,6 +116,8 @@ class ClassService : Service() {
         private const val LEAVE = "leave"
         private const val SCREEN = "screen"
         private var now: ClassService? = null
+
+        val sharing get() = now?.screen != null
 
         fun start(c: Context) {
             runCatching { c.startService(Intent(c, ClassService::class.java)) }.onFailure { Log.e("Meet", "service", it) }

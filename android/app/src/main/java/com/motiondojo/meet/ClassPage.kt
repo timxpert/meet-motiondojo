@@ -53,8 +53,18 @@ class ClassPage private constructor(private val app: Application) {
     @Volatile
     var inFront = false
         set(is_) {
+            if (field == is_) return
             field = is_
+            tell(if (is_) "front" else "behind")
             if (!is_) canShow()
+        }
+
+    /** Meet is in the small floating window: still on the screen, so phones that freeze apps in the background leave it alone */
+    var small = false
+        set(is_) {
+            if (field == is_) return
+            field = is_
+            tell(if (is_) "small" else "full")
         }
 
     /** Told as soon as a picture may be sent, so none waits for the next look */
@@ -105,8 +115,9 @@ class ClassPage private constructor(private val app: Application) {
             "class" -> classIs(m.optBoolean("on"))
             "share" -> window?.askScreen() ?: tell("cancelled")
             "got" -> hungry = true
+            "battery" -> window?.askToStayOn(true)
             "stop" -> ClassService.unshare()
-            "send" -> window?.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, m.getString("text")), null))
+            "send" -> window?.open(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, m.getString("text")), null))
         }
     }
 
@@ -129,9 +140,20 @@ class ClassPage private constructor(private val app: Application) {
         if (inClass == on) return
         inClass = on
         keepScreenOn()
-        if (on) return ClassService.start(app)
+        window?.canFloat()
+        if (on) {
+            ClassService.start(app)
+            tell("phone", StayOn.phone(app))
+            if (StayOn.shouldAsk(app)) window?.askToStayOn(false)
+            return
+        }
         ClassService.stop(app)
         if (window == null) close() // the class ended with no window open: nothing left to keep
+    }
+
+    /** The small window is a strip while sharing, so it covers less of what's being shown */
+    fun shapeChanged() {
+        main.post { window?.canFloat() }
     }
 
     private fun keepScreenOn() {
@@ -171,6 +193,7 @@ class ClassPage private constructor(private val app: Application) {
     fun exit(a: MainActivity) {
         if (window !== a) return // a newer window already has it
         window = null
+        small = false
         inFront = false
         (web.parent as? ViewGroup)?.removeView(web)
         context.baseContext = app

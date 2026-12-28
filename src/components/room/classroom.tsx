@@ -5,8 +5,9 @@ import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { chime, doorbell } from '@/lib/bell';
 import { cn } from '@/lib/cn';
+import { cutWatch } from '@/lib/cuts';
 import { duration } from '@/lib/format';
-import { askForPhoneScreen, inOldPhoneApp, inPhoneApp, keepInClass, onAppStopped, stopPhoneScreen } from '@/lib/phone-app';
+import { askForPhoneScreen, askToStayOn, inOldPhoneApp, inPhoneApp, isSmall, keepInClass, onAppStopped, onBehind, phoneInfo, phoneScreenOn, stopPhoneScreen, watchPhoneScreen } from '@/lib/phone-app';
 import { api, RequestError } from '@/lib/request';
 import type { ChatRow, Entry, Faces, Media } from '@/lib/types';
 import { createRoom, type LiveRoom, type Peer, type RoomState } from '@/video';
@@ -16,7 +17,7 @@ import { Chat } from './chat';
 import { useFaces } from './faces';
 import { Lobby, type Wants } from './lobby';
 import { People, type HostTools, type Waiting } from './people';
-import { Stage } from './stage';
+import { Small, Stage } from './stage';
 import { Timer } from './timer';
 
 const nothing: RoomState = { status: 'idle', peers: [], can: { mic: false, cam: false, screen: false }, recording: false, soundBlocked: false };
@@ -51,6 +52,9 @@ export function Classroom({ slug, initial, guestsAllowed, startNow }: { slug: st
   const [media, setMedia] = useState<Media>(initial.classMedia);
   const [guests, setGuests] = useState(guestsAllowed);
   const [stopping, setStopping] = useState(false);
+  const [began, setBegan] = useState(false);
+  const [cut, setCut] = useState(false);
+  const small = useSyncExternalStore(watchPhoneScreen, isSmall, () => false);
   const [desk, setDesk] = useState<{ waiting: Waiting[]; recording: { status: string } | null }>({ waiting: [], recording: null });
   const [since, setSince] = useState<number | null>(null);
   const spent = useRef(initial.spentS); // seconds, brought up to date when they leave
@@ -134,6 +138,7 @@ export function Classroom({ slug, initial, guestsAllowed, startNow }: { slug: st
       await room.join({ token: e.token, name: e.name, mic: wants.mic && e.media.mic, cam: wants.cam && e.media.cam });
       // Not when reconnecting by itself: a laptop waking up mustn't throw out the phone in their hand
       const me = room.get().peers.find((p) => p.me);
+      if (again && phoneScreenOn()) await room.setScreen(true).catch(stopPhoneScreen); // the phone never stopped showing it
       if (me && !again) void api(`classes/${slug}/enter`, 'POST', { here: me.id }).catch(() => {});
       setChatOpen(e.chatOpen);
       setMedia(e.classMedia);
@@ -175,8 +180,8 @@ export function Classroom({ slug, initial, guestsAllowed, startNow }: { slug: st
   const showing = useRef(false);
   const over = left || ['ended', 'removed', 'elsewhere'].includes(live.status);
   useEffect(() => {
-    if (over || (here && showing.current && !me?.screen)) stopPhoneScreen();
-    showing.current = Boolean(me?.screen);
+    if (over || (here && !joining.current && showing.current && !me?.screen)) stopPhoneScreen();
+    if (here && !joining.current) showing.current = Boolean(me?.screen);
   }, [over, here, me?.screen]);
 
   const leave = useCallback(async () => {
@@ -186,12 +191,34 @@ export function Classroom({ slug, initial, guestsAllowed, startNow }: { slug: st
     await room?.leave().catch(() => {});
   }, [room, stopClock]);
   // In the phone app, the class goes on while they use other apps
-  const inClass = !over && (here || live.status === 'lost');
+  // True until they leave or it ends, through every lost connection. If the app hears "no" for a moment, it lets go of the
+  // microphone, and Android won't give it back until Meet is opened again.
+  const inClass = began && !over && !['over', 'removed', 'rejected'].includes(entry.state);
+  useEffect(() => {
+    if (live.status === 'in') setBegan(true);
+    if (over) setBegan(false);
+  }, [live.status, over]);
+  // Coming back by itself puts the microphone and camera as they were
+  const had = useRef<Wants>({ mic: false, cam: false });
+  if (live.status === 'in' && me && !joining.current) had.current = { mic: me.mic, cam: Boolean(me.cam) };
+  const status = useRef(live.status);
+  status.current = live.status;
   useEffect(() => {
     if (!inClass) return;
     keepInClass(true, () => void leave());
     return () => keepInClass(false);
   }, [inClass, leave]);
+  useEffect(() => {
+    if (!inClass) return;
+    const watch = cutWatch((c) => {
+      const why = c.frozen ? `the phone froze Meet for ${c.frozen} s` : 'the connection went';
+      void api('app-problem', 'POST', { kind: 'cut', why: `${c.seconds} s, ${why}${c.behind ? ', behind another app' : ''} (${phoneInfo()})` }).catch(() => {});
+      if (c.behind && inPhoneApp()) setCut(true);
+    });
+    onBehind(watch.behind);
+    const t = setInterval(() => watch.tick(status.current === 'in', Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [inClass]);
   useEffect(() => onAppStopped((why) => void api('app-problem', 'POST', { kind: 'app', why }).catch(() => {})), []);
 
   const share = useCallback(async () => {
@@ -210,7 +237,7 @@ export function Classroom({ slug, initial, guestsAllowed, startNow }: { slug: st
 
   // Waiting: ask again every few seconds, spread out so 100 people don't all ask at once
   useEffect(() => {
-    if (here || left || live.status === 'elsewhere' || ['over', 'removed', 'rejected'].includes(entry.state) || (entry.state === 'in' && !ready)) return;
+    if (here || live.status === 'lost' || left || live.status === 'elsewhere' || ['over', 'removed', 'rejected'].includes(entry.state) || (entry.state === 'in' && !ready)) return;
     const t = setTimeout(async () => {
       if (ready && live.status !== 'connecting') return join(ready);
       try {
@@ -231,7 +258,7 @@ export function Classroom({ slug, initial, guestsAllowed, startNow }: { slug: st
     if (live.status === 'ended') setEntry((e) => ({ ...e, state: 'over', class: { ...e.class, status: 'ended' } }));
     if (live.status === 'removed') setEntry((e) => ({ ...e, state: 'removed' }));
     if (live.status === 'lost' && !left) {
-      const t = setTimeout(() => join({ mic: false, cam: false }, true).finally(() => setAttempt((n) => n + 1)), Math.min(1000 * 2 ** tries.current++, 15_000));
+      const t = setTimeout(() => join(had.current, true).finally(() => setAttempt((n) => n + 1)), Math.min(1000 * 2 ** tries.current++, 15_000));
       return () => clearTimeout(t);
     }
   }, [live.status, left, join, attempt, stopClock]);
@@ -291,7 +318,7 @@ export function Classroom({ slug, initial, guestsAllowed, startNow }: { slug: st
       </Frame>
     );
 
-  if (!here && (live.status !== 'lost' || entry.state !== 'in'))
+  if (!here && !inClass)
     return (
       <Frame notice={notice}>
         <Lobby entry={entry} ready={Boolean(ready)} busy={busy || live.status === 'connecting'} spent={spent.current}
@@ -299,6 +326,8 @@ export function Classroom({ slug, initial, guestsAllowed, startNow }: { slug: st
           onStart={start} />
       </Frame>
     );
+
+  if (small) return <Small room={room!} peers={peers} title={entry.class.title} back={live.status === 'in'} waiting={host ? desk.waiting.length : 0} />;
 
   const allow = async (m: Partial<Media>, p?: Peer) => {
     const r = await tell<{ media: Media; moves?: { from: string[]; to: string }[] }>({ type: 'allow', media: m, ...(p && { participant: p.person, peers: [p.id] }) });
@@ -338,7 +367,7 @@ export function Classroom({ slug, initial, guestsAllowed, startNow }: { slug: st
         ) : running && <span role="status" className="flex items-center gap-1.5 text-sm font-semibold"><Circle className="size-3 fill-[#ff3b30] text-[#ff3b30]" aria-hidden />Recording</span>}
         {host && <Button variant="light" size="sm" onClick={() => run(share())}><UserPlus />Invite</Button>}
       </header>
-      {(live.status === 'reconnecting' || live.status === 'lost') && <p role="status" className="flex items-center justify-center gap-2 bg-white px-4 py-2 font-semibold text-ink"><WifiOff className="size-4.5" />Reconnecting…</p>}
+      {live.status !== 'in' && <p role="status" className="flex items-center justify-center gap-2 bg-white px-4 py-2 font-semibold text-ink"><WifiOff className="size-4.5" />Reconnecting…</p>}
       {live.soundBlocked && <button type="button" onClick={() => run(room!.playSound())} className="flex items-center justify-center gap-2 bg-white px-4 py-2.5 font-semibold text-ink"><Volume2 className="size-4.5" />Tap to hear</button>}
       {banner && <div role="status" className="flex items-start gap-3 bg-white px-4 py-2.5 text-ink"><p className="flex-1 break-words">{banner}</p><button type="button" onClick={() => setBanner('')} aria-label="Dismiss"><X className="size-5" /></button></div>}
 
@@ -389,6 +418,10 @@ export function Classroom({ slug, initial, guestsAllowed, startNow }: { slug: st
       </Dialog>
       <Dialog open={noShare} onClose={() => setNoShare(false)} title="Share your screen">
         <p>{inOldPhoneApp() ? 'Install the newest Meet app to share your screen.' : 'Phone browsers can’t share the screen. Use the Meet app for Android, or a computer.'}</p>
+      </Dialog>
+      <Dialog open={cut} onClose={() => setCut(false)} title="Your phone stopped Meet">
+        <p className="mb-5">You dropped out of class while using another app. Allow Meet to run in the background so it doesn’t happen again.</p>
+        <Button className="w-full" onClick={() => { setCut(false); askToStayOn(); }}>Open settings</Button>
       </Dialog>
       <TopicDialog open={renaming} onClose={() => setRenaming(false)} topic={entry.class.title} action="Save"
         onSave={async (title) => { await tell({ type: 'rename', title }); retitle(title); setRenaming(false); }} />
