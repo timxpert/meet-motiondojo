@@ -39,7 +39,7 @@ try {
   voice = await call(s.getAudioTracks()[0], s);
   face = await call(s.getVideoTracks()[0], s);
 } catch (e) { await log('devices failed ' + e); }
-watchPhoneScreen(() => log(isSmall() ? 'small' : 'full')); onBehind((b) => log(b ? 'behind' : 'front')); setTimeout(() => log('phone ' + phoneInfo()), 4000);
+watchPhoneScreen(() => log(isSmall() ? 'small' : 'full')); onBehind((b) => log(b ? 'behind' : 'front')); setInterval(() => log('phone ' + phoneInfo()), 9000);
 keepInClass(true, () => { log('left'); keepInClass(false); });
 go.onclick = async () => {
   await log('asked');

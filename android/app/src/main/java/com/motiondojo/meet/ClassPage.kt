@@ -56,6 +56,7 @@ class ClassPage private constructor(private val app: Application) {
             if (field == is_) return
             field = is_
             tell(if (is_) "front" else "behind")
+            if (inClass) tell("phone", StayOn.phone(app)) // the settings may have changed since the class began
             if (!is_) canShow()
         }
 
