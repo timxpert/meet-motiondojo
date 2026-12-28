@@ -168,10 +168,22 @@ export function stopPhoneScreen() {
   finish();
 }
 
+/** 100ms waits for a hidden page to be looked at again before it takes back a microphone Android borrowed, and until then
+ *  the class hears nothing. In the app a class goes on without being looked at, so the page always counts as visible. */
+let inClass = false;
+function alwaysVisible() {
+  if (Object.getOwnPropertyDescriptor(document, 'visibilityState')) return;
+  const real = (name: 'visibilityState' | 'hidden') => Object.getOwnPropertyDescriptor(Document.prototype, name)!.get!.call(document);
+  Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (inClass ? 'visible' : real('visibilityState')) });
+  Object.defineProperty(document, 'hidden', { configurable: true, get: () => !inClass && real('hidden') });
+}
+
 /** While in a class, the app keeps it going behind other apps, with a Leave button in the notification */
 export function keepInClass(on: boolean, leave: () => void = () => {}) {
   left = leave;
   if (!inPhoneApp()) return;
+  inClass = on;
+  alwaysVisible();
   listen();
   send({ type: 'class', on });
 }

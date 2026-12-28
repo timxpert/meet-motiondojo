@@ -24,6 +24,7 @@ for key, least in [('screen', 10), ('voice', 300), ('face', 45)]: grew('other ap
 # With the app swiped away the camera rests, and starts again when they come back
 for key, least in [('screen', 6), ('voice', 180)]: grew('swiped away', key, least)
 grew('back', 'face', 20)
+ok('the page counts as visible all through class', not any(l.startswith('sent') and l.endswith('hidden') for p in ['small', 'other app', 'swiped away'] for l in parts.get(p, [])))
 def pictures(part): return [int(m[1]) for l in parts.get(part, []) if (m := re.search(r'pictures=(\d+)', l))]
 ok('no pictures while Meet itself is in front', max(pictures('start'), default=1) == 0)
 back = pictures('back')

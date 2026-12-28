@@ -20,12 +20,18 @@ window.createImageBitmap = async (b) => {
 };
 const call = async (track, stream) => {
   const [a, b] = [new RTCPeerConnection(), new RTCPeerConnection()];
-  a.onicecandidate = (e) => b.addIceCandidate(e.candidate);
-  b.onicecandidate = (e) => a.addIceCandidate(e.candidate);
+  // Addresses found before the other end is ready are kept for it, or the call may never connect
+  const early = [];
+  let ready = false;
+  const give = (to, c) => (ready ? to.addIceCandidate(c) : early.push([to, c]));
+  a.onicecandidate = (e) => e.candidate && give(b, e.candidate);
+  b.onicecandidate = (e) => e.candidate && give(a, e.candidate);
   b.ontrack = (e) => { const el = document.createElement(e.track.kind); el.muted = true; el.srcObject = new MediaStream([e.track]); void el.play(); };
   a.addTrack(track, stream);
   await a.setLocalDescription(); await b.setRemoteDescription(a.localDescription);
   await b.setLocalDescription(); await a.setRemoteDescription(b.localDescription);
+  ready = true;
+  for (const [to, c] of early) await to.addIceCandidate(c);
   return async () => { let n = 0; (await b.getStats()).forEach((s) => { if (s.type === 'inbound-rtp') n = s.kind === 'video' ? s.framesDecoded ?? 0 : s.packetsReceived; }); return n; };
 };
 await log('opened, app ' + inPhoneApp());
